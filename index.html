@@ -55,27 +55,31 @@
 
     .app {
       display: flex; flex-direction: column; height: 100dvh; width: 100%;
-      padding-top: var(--safe-top); padding-bottom: var(--safe-bottom);
+      padding-bottom: var(--safe-bottom);
     }
 
     /* Header */
     .topbar {
       display: flex; align-items: center; justify-content: space-between;
-      gap: 6px; padding: 8px 10px; background: var(--surface);
+      flex-wrap: wrap; row-gap: 6px; column-gap: 4px;
+      padding: calc(8px + var(--safe-top)) 10px 8px;
+      background: var(--surface);
       border-bottom: 1px solid var(--border); flex-shrink: 0; z-index: 30;
     }
-    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 5px; }
+    .topbar-left, .topbar-right {
+      display: flex; align-items: center; gap: 4px; min-width: 0;
+    }
     .title-btn {
       background: none; border: none; color: var(--text); font-weight: 700;
-      font-size: 15px; padding: 6px 8px; border-radius: 8px; cursor: pointer;
-      white-space: nowrap;
+      font-size: 14px; padding: 5px 6px; border-radius: 8px; cursor: pointer;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
     }
     .title-btn:active { background: var(--surface-2); }
     .icon-btn {
       background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
-      border-radius: 9px; height: 34px; min-width: 34px; padding: 0 8px;
-      font-size: 14px; font-weight: 600; display: inline-flex; align-items: center;
-      justify-content: center; gap: 4px; cursor: pointer;
+      border-radius: 9px; height: 32px; min-width: 32px; padding: 0 7px;
+      font-size: 13px; font-weight: 600; display: inline-flex; align-items: center;
+      justify-content: center; gap: 4px; cursor: pointer; flex-shrink: 0;
     }
     .icon-btn:active { transform: scale(0.96); }
     .icon-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
