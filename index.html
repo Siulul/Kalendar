@@ -1,0 +1,1822 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="TimeBlock" />
+  <meta name="theme-color" content="#f8fafc" id="themeColorMeta" />
+  <title>TimeBlock Kalender</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --surface: #ffffff;
+      --surface-2: #f1f5f9;
+      --border: #e2e8f0;
+      --border-soft: #eef2f6;
+      --text: #0f172a;
+      --text-muted: #64748b;
+      --accent: #2563eb;
+      --accent-soft: #dbeafe;
+      --danger: #ef4444;
+      --warn: #f59e0b;
+      --success: #10b981;
+      --shadow: 0 4px 16px rgba(15, 23, 42, 0.08);
+      --hour-h: 56px;
+      --time-col: 46px;
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+
+    [data-theme="dark"] {
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #273449;
+      --border-soft: #1b2538;
+      --text: #f1f5f9;
+      --text-muted: #94a3b8;
+      --accent: #3b82f6;
+      --accent-soft: #1e3a8a;
+      --danger: #f87171;
+      --warn: #fbbf24;
+      --success: #34d399;
+      --shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0; height: 100%; width: 100%;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, sans-serif;
+      background: var(--bg); color: var(--text);
+      overflow: hidden; user-select: none; -webkit-user-select: none;
+    }
+
+    .app {
+      display: flex; flex-direction: column; height: 100dvh; width: 100%;
+      padding-top: var(--safe-top); padding-bottom: var(--safe-bottom);
+    }
+
+    /* Header */
+    .topbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; padding: 8px 10px; background: var(--surface);
+      border-bottom: 1px solid var(--border); flex-shrink: 0; z-index: 30;
+    }
+    .topbar-left, .topbar-right { display: flex; align-items: center; gap: 5px; }
+    .title-btn {
+      background: none; border: none; color: var(--text); font-weight: 700;
+      font-size: 15px; padding: 6px 8px; border-radius: 8px; cursor: pointer;
+      white-space: nowrap;
+    }
+    .title-btn:active { background: var(--surface-2); }
+    .icon-btn {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 9px; height: 34px; min-width: 34px; padding: 0 8px;
+      font-size: 14px; font-weight: 600; display: inline-flex; align-items: center;
+      justify-content: center; gap: 4px; cursor: pointer;
+    }
+    .icon-btn:active { transform: scale(0.96); }
+    .icon-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    .subbar {
+      display: flex; align-items: center; justify-content: space-between;
+      gap: 6px; padding: 6px 10px; background: var(--surface);
+      border-bottom: 1px solid var(--border); flex-shrink: 0; overflow-x: auto;
+    }
+    .seg {
+      display: inline-flex; background: var(--surface-2); padding: 2px;
+      border-radius: 9px; border: 1px solid var(--border);
+    }
+    .seg button {
+      border: none; background: transparent; color: var(--text-muted);
+      font-size: 12px; font-weight: 600; padding: 5px 9px; border-radius: 7px; cursor: pointer;
+    }
+    .seg button.active { background: var(--surface); color: var(--text); box-shadow: 0 1px 3px rgba(0,0,0,0.1); }
+
+    /* Mode Banner */
+    .mode-banner {
+      display: none; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 8px 12px; background: var(--accent); color: #fff; font-size: 13px;
+      font-weight: 600; flex-shrink: 0; z-index: 25;
+    }
+    .mode-banner.show { display: flex; }
+    .mode-banner.move { background: #d97706; }
+    .mode-banner.multi { background: #7c3aed; }
+    .mode-actions { display: flex; gap: 6px; flex-shrink: 0; }
+    .banner-btn {
+      background: rgba(255,255,255,0.2); border: 1px solid rgba(255,255,255,0.35);
+      color: #fff; border-radius: 7px; padding: 4px 9px; font-size: 12px; font-weight: 700; cursor: pointer;
+    }
+
+    /* Main Content */
+    .main { flex: 1; overflow: hidden; display: flex; flex-direction: column; position: relative; }
+
+    /* Month View */
+    .month-view { flex: 1; overflow-y: auto; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .month-weekdays { display: grid; grid-template-columns: repeat(7, 1fr); text-align: center; font-size: 11px; font-weight: 700; color: var(--text-muted); }
+    .month-grid { display: grid; grid-template-columns: repeat(7, 1fr); gap: 5px; flex: 1; }
+    .month-cell {
+      background: var(--surface); border: 1px solid var(--border); border-radius: 10px;
+      padding: 6px 4px; min-height: 70px; display: flex; flex-direction: column; gap: 4px;
+      cursor: pointer; position: relative;
+    }
+    .month-cell.other { opacity: 0.42; }
+    .month-cell.today { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+    .month-num { font-size: 12px; font-weight: 700; text-align: center; }
+    .month-cell.today .month-num {
+      background: var(--accent); color: #fff; width: 22px; height: 22px;
+      line-height: 22px; border-radius: 50%; margin: 0 auto;
+    }
+    .month-dots { display: flex; flex-wrap: wrap; gap: 3px; justify-content: center; margin-top: 2px; }
+    .month-dot { width: 7px; height: 7px; border-radius: 50%; }
+    .month-count { font-size: 10px; color: var(--text-muted); text-align: center; }
+
+    /* Week & Day View */
+    .calendar-wrap { flex: 1; display: flex; flex-direction: column; overflow: hidden; }
+    .day-headers {
+      display: grid; background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0; z-index: 15;
+    }
+    .day-header-spacer { width: var(--time-col); border-right: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--text-muted); }
+    .day-header-cell {
+      padding: 6px 2px; text-align: center; cursor: pointer; border-right: 1px solid var(--border-soft);
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+    }
+    .day-header-cell:last-child { border-right: none; }
+    .day-header-cell .dow { font-size: 10px; font-weight: 700; color: var(--text-muted); text-transform: uppercase; }
+    .day-header-cell .dom {
+      font-size: 13px; font-weight: 700; width: 24px; height: 24px; line-height: 24px; border-radius: 50%;
+    }
+    .day-header-cell.today .dom { background: var(--accent); color: #fff; }
+
+    /* Sticky Unbestimmt Zone */
+    .unbestimmt-row {
+      display: grid; background: var(--surface-2); border-bottom: 2px solid var(--border);
+      flex-shrink: 0; z-index: 14; max-height: 112px; overflow-y: auto;
+    }
+    .unbestimmt-label {
+      width: var(--time-col); border-right: 1px solid var(--border);
+      font-size: 9px; font-weight: 700; color: var(--text-muted);
+      display: flex; align-items: center; justify-content: center; text-align: center; padding: 4px 2px;
+      line-height: 1.15;
+    }
+    .unbestimmt-col {
+      border-right: 1px solid var(--border-soft); padding: 4px 2px;
+      min-height: 40px; display: flex; flex-direction: column; gap: 3px; position: relative;
+    }
+    .unbestimmt-col.drop-hover { background: var(--accent-soft); }
+    .unbestimmt-item {
+      border-radius: 6px; padding: 3px 4px; font-size: 10px; font-weight: 600; color: #fff;
+      cursor: grab; touch-action: none; display: flex; align-items: center; justify-content: space-between;
+      gap: 2px; line-height: 1.15; overflow: hidden; box-shadow: 0 1px 2px rgba(0,0,0,0.12);
+    }
+    .unbestimmt-item span.utitle { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+    .unbestimmt-item .tomorrow-btn {
+      background: rgba(0,0,0,0.22); border: none; color: #fff; border-radius: 4px;
+      font-size: 9px; padding: 1px 4px; cursor: pointer; flex-shrink: 0;
+    }
+    .unbestimmt-add {
+      border: 1px dashed var(--border); background: transparent; color: var(--text-muted);
+      border-radius: 5px; font-size: 10px; padding: 2px; cursor: pointer; width: 100%;
+    }
+
+    /* Scrollable Time Grid */
+    .grid-scroll { flex: 1; overflow-y: auto; position: relative; -webkit-overflow-scrolling: touch; }
+    .grid-inner { display: grid; position: relative; }
+    .time-col {
+      width: var(--time-col); border-right: 1px solid var(--border);
+      background: var(--surface); position: relative; z-index: 5;
+    }
+    .time-label {
+      height: var(--hour-h); font-size: 10px; font-weight: 600; color: var(--text-muted);
+      text-align: right; padding-right: 5px; position: relative; top: -6px;
+    }
+    .day-col {
+      position: relative; border-right: 1px solid var(--border-soft);
+      background-image:
+        linear-gradient(to bottom, var(--border) 1px, transparent 1px),
+        linear-gradient(to bottom, var(--border-soft) 1px, transparent 1px);
+      background-size: 100% var(--hour-h), 100% calc(var(--hour-h) / 2);
+      background-position: 0 0, 0 calc(var(--hour-h) / 2);
+    }
+    .day-col:last-child { border-right: none; }
+
+    /* Now Line */
+    .now-line {
+      position: absolute; left: 0; right: 0; height: 2px; background: var(--danger);
+      z-index: 12; pointer-events: none;
+    }
+    .now-line::before {
+      content: ""; position: absolute; left: -4px; top: -3px;
+      width: 8px; height: 8px; border-radius: 50%; background: var(--danger);
+    }
+
+    /* Time Block */
+    .block {
+      position: absolute; left: 2px; right: 2px; border-radius: 7px;
+      padding: 3px 5px; color: #fff; font-size: 11px; overflow: hidden;
+      z-index: 8; cursor: grab; touch-action: none;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.16);
+      display: flex; flex-direction: column; justify-content: flex-start;
+      transition: box-shadow 0.12s, opacity 0.15s;
+    }
+    .block.dragging { opacity: 0.85; z-index: 20; box-shadow: 0 8px 22px rgba(0,0,0,0.3); cursor: grabbing; }
+    .block.past { filter: saturate(0.55) brightness(0.92); opacity: 0.78; }
+    .block.selected { outline: 2.5px solid #fff; box-shadow: 0 0 0 4px #7c3aed; z-index: 15; }
+    .block-title { font-weight: 700; line-height: 1.15; word-break: break-word; font-size: 11px; }
+    .day-mode .block-title { font-size: 13px; }
+    .block-meta { font-size: 9.5px; opacity: 0.9; margin-top: 1px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .block-badge {
+      background: rgba(0,0,0,0.28); border-radius: 4px; padding: 0 4px; font-size: 9px; font-weight: 700;
+    }
+    .block-pin {
+      background: rgba(255,255,255,0.22); border: none; color: #fff; border-radius: 4px;
+      padding: 1px 4px; font-size: 10px; cursor: pointer;
+    }
+
+    /* Status Overlay */
+    .status-overlay {
+      position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+      font-size: 26px; font-weight: 900; pointer-events: none;
+      text-shadow: 0 1px 4px rgba(0,0,0,0.35);
+    }
+    .status-overlay.done { color: rgba(16, 185, 129, 0.85); background: rgba(16, 185, 129, 0.14); }
+    .status-overlay.skip { color: rgba(239, 68, 68, 0.85); background: rgba(239, 68, 68, 0.14); }
+    .status-overlay.moved { color: rgba(251, 191, 36, 0.95); background: rgba(245, 158, 11, 0.16); }
+
+    /* Resize Handles */
+    .resize-handle {
+      position: absolute; left: 0; right: 0; height: 10px; cursor: ns-resize; z-index: 10;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .resize-handle.top { top: 0; }
+    .resize-handle.bottom { bottom: 0; }
+    .resize-handle::after {
+      content: ""; width: 20px; height: 2.5px; border-radius: 2px;
+      background: rgba(255,255,255,0.55); opacity: 0.7;
+    }
+
+    /* Drag Ghost Preview */
+    .drop-preview {
+      position: absolute; left: 2px; right: 2px; border-radius: 7px;
+      border: 2px dashed var(--accent); background: rgba(37, 99, 235, 0.18);
+      pointer-events: none; z-index: 18;
+    }
+
+    /* Modals */
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(15, 23, 42, 0.55);
+      display: none; align-items: flex-end; justify-content: center; z-index: 50;
+      padding: 0;
+    }
+    .modal-backdrop.open { display: flex; }
+    @media (min-width: 640px) {
+      .modal-backdrop { align-items: center; padding: 16px; }
+    }
+    .modal {
+      background: var(--surface); color: var(--text); width: 100%; max-width: 500px;
+      max-height: 90dvh; overflow-y: auto; border-radius: 18px 18px 0 0;
+      padding: 16px 16px calc(16px + var(--safe-bottom)); box-shadow: var(--shadow);
+    }
+    @media (min-width: 640px) { .modal { border-radius: 16px; padding: 18px; } }
+    .modal-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px; }
+    .modal-head h3 { margin: 0; font-size: 16px; }
+    .field { margin-bottom: 12px; }
+    .field label { display: block; font-size: 12px; font-weight: 600; color: var(--text-muted); margin-bottom: 4px; }
+    .input, select, textarea {
+      width: 100%; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
+      font-size: 14px; font-family: inherit; outline: none;
+    }
+    .input:focus, textarea:focus, select:focus { border-color: var(--accent); }
+    .row-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    .chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+    .chip {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 999px; padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
+    }
+    .chip.active { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+
+    .cat-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .cat-pill {
+      display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px;
+      border-radius: 999px; border: 2px solid transparent; font-size: 12px; font-weight: 600;
+      background: var(--surface-2); color: var(--text); cursor: pointer;
+    }
+    .cat-pill.selected { border-color: var(--text); }
+    .cat-dot { width: 10px; height: 10px; border-radius: 50%; }
+
+    .date-pick-list {
+      display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px;
+      max-height: 180px; overflow-y: auto; margin-top: 6px;
+    }
+    .date-pick-btn {
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--text);
+      border-radius: 8px; padding: 7px; font-size: 12px; cursor: pointer; text-align: left;
+    }
+    .date-pick-btn.selected { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+    .status-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 12px; }
+    .action-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-bottom: 12px; }
+    .btn {
+      border: 1px solid var(--border); background: var(--surface-2); color: var(--text);
+      border-radius: 10px; padding: 10px 12px; font-size: 13px; font-weight: 700; cursor: pointer;
+      text-align: center;
+    }
+    .btn.primary { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn.danger { background: var(--danger); color: #fff; border-color: var(--danger); }
+    .btn.success { background: var(--success); color: #fff; border-color: var(--success); }
+    .btn.warn { background: var(--warn); color: #111; border-color: var(--warn); }
+
+    .preview-list {
+      max-height: 160px; overflow-y: auto; border: 1px solid var(--border);
+      border-radius: 10px; padding: 8px; font-size: 12px; background: var(--surface-2);
+    }
+    .preview-item { padding: 4px 0; border-bottom: 1px solid var(--border); }
+    .preview-item:last-child { border-bottom: none; }
+
+    /* Toast */
+    .toast {
+      position: fixed; left: 50%; bottom: calc(20px + var(--safe-bottom));
+      transform: translateX(-50%) translateY(20px); background: #0f172a; color: #fff;
+      padding: 10px 16px; border-radius: 999px; font-size: 13px; font-weight: 600;
+      opacity: 0; pointer-events: none; transition: all 0.22s; z-index: 100;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.3); max-width: 90vw; text-align: center;
+    }
+    .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+    .sun-info { font-size: 11px; color: var(--text-muted); margin-top: 4px; }
+    .sync-card {
+      background: var(--surface-2); border: 1px solid var(--border);
+      border-radius: 12px; padding: 12px; margin-bottom: 12px;
+    }
+    .sync-card h4 { margin: 0 0 6px; font-size: 13px; }
+    .sync-card p { margin: 0 0 10px; font-size: 12px; color: var(--text-muted); line-height: 1.4; }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- Top Bar -->
+  <div class="topbar">
+    <div class="topbar-left">
+      <button class="icon-btn" id="prevBtn" title="Zurück">‹</button>
+      <button class="title-btn" id="headerTitle">Monat</button>
+      <button class="icon-btn" id="nextBtn" title="Vor">›</button>
+    </div>
+    <div class="topbar-right">
+      <button class="icon-btn" id="todayBtn">Heute</button>
+      <button class="icon-btn" id="multiBtn" title="Mehrfachauswahl">☑</button>
+      <button class="icon-btn" id="syncBtn" title="Backup & Export">⇄</button>
+      <button class="icon-btn" id="importBtn" title="CSV Import">⤓</button>
+      <button class="icon-btn" id="settingsBtn" title="Ansicht & Theme">⚙</button>
+    </div>
+  </div>
+
+  <!-- Subbar -->
+  <div class="subbar">
+    <div class="seg" id="viewSeg">
+      <button data-view="month">Monat</button>
+      <button data-view="week" class="active">Woche</button>
+      <button data-view="day">Tag</button>
+    </div>
+    <div style="display:flex;align-items:center;gap:5px;">
+      <button class="icon-btn" id="backToWeekBtn" style="display:none;font-size:12px;">← Woche</button>
+      <button class="icon-btn" id="zoomOutBtn" title="Kleiner">−</button>
+      <button class="icon-btn" id="zoomInBtn" title="Größer">+</button>
+      <button class="icon-btn" id="hoursToggleBtn" style="font-size:11px;">06–23</button>
+    </div>
+  </div>
+
+  <!-- Mode Banner -->
+  <div class="mode-banner" id="modeBanner">
+    <span id="modeBannerText">Modus aktiv</span>
+    <div class="mode-actions" id="modeBannerActions"></div>
+  </div>
+
+  <!-- Main Content -->
+  <div class="main" id="mainContainer"></div>
+</div>
+
+<!-- Block Modal -->
+<div class="modal-backdrop" id="blockModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="blockModalTitle">Neuer Block</h3>
+      <button class="icon-btn" onclick="closeModal('blockModal')">✕</button>
+    </div>
+
+    <div class="field">
+      <label>Titel *</label>
+      <input class="input" id="fTitle" placeholder="Was steht an?" autocomplete="off" />
+    </div>
+
+    <div class="field">
+      <label>Kategorie / Farbe</label>
+      <div class="cat-list" id="fCatList"></div>
+    </div>
+
+    <div class="field" id="timeFieldsWrap">
+      <div class="row-2">
+        <div>
+          <label>Datum</label>
+          <input type="date" class="input" id="fDate" />
+        </div>
+        <div>
+          <label>Modus</label>
+          <select id="fUnbestimmt">
+            <option value="0">Feste Uhrzeit</option>
+            <option value="1">Zeitlich unbestimmt</option>
+          </select>
+        </div>
+      </div>
+      <div class="row-2" id="fTimeRow" style="margin-top:8px;">
+        <div>
+          <label>Start</label>
+          <select id="fStart"></select>
+        </div>
+        <div>
+          <label>Ende</label>
+          <select id="fEnd"></select>
+        </div>
+      </div>
+    </div>
+
+    <!-- + Chips -->
+    <div class="chips">
+      <button type="button" class="chip" id="chipLocation">+ Ort hinzufügen</button>
+      <button type="button" class="chip" id="chipNewCat">+ Kategorie</button>
+      <button type="button" class="chip" id="chipRepeat">+ Wiederholen</button>
+    </div>
+
+    <!-- Optional Location -->
+    <div class="field" id="secLocation" style="display:none;">
+      <label>Ort / Adresse</label>
+      <input class="input" id="fLocation" placeholder="z. B. Schildergasse 1, Köln" />
+    </div>
+
+    <!-- Optional New Category -->
+    <div class="field" id="secNewCat" style="display:none;">
+      <label>Neue Kategorie anlegen</label>
+      <div style="display:flex;gap:6px;">
+        <input class="input" id="fNewCatName" placeholder="Name der Kategorie" style="flex:1;" />
+        <input type="color" id="fNewCatColor" value="#8b5cf6" style="width:46px;height:40px;border:none;border-radius:8px;cursor:pointer;" />
+        <button type="button" class="btn primary" id="addCatBtn">OK</button>
+      </div>
+    </div>
+
+    <!-- Optional Repeat -->
+    <div class="field" id="secRepeat" style="display:none;">
+      <label>Wiederholung</label>
+      <div class="row-2">
+        <select id="fFreq">
+          <option value="none">Keine</option>
+          <option value="daily">Täglich</option>
+          <option value="weekly">Wöchentlich</option>
+          <option value="monthly">Monatlich</option>
+          <option value="yearly">Jährlich</option>
+        </select>
+        <select id="fRepeatEndType">
+          <option value="indefinite">Unbestimmt</option>
+          <option value="until">Bis Datum</option>
+        </select>
+      </div>
+      <div id="repeatDatesWrap" style="display:none;margin-top:8px;">
+        <label>Enddatum wählen (nächste Termine):</label>
+        <div class="date-pick-list" id="repeatDatesList"></div>
+      </div>
+    </div>
+
+    <!-- Edit-only Review & Actions -->
+    <div id="editOnlyWrap" style="display:none;">
+      <div class="field">
+        <label>Status (Review)</label>
+        <div class="status-row">
+          <button type="button" class="btn" id="stNone">Normal</button>
+          <button type="button" class="btn success" id="stDone">✓</button>
+          <button type="button" class="btn danger" id="stSkip">✕</button>
+          <button type="button" class="btn warn" id="stMove">➔</button>
+        </div>
+      </div>
+      <div class="field">
+        <label>Platzierungs-Aktionen</label>
+        <div class="action-row">
+          <button type="button" class="btn warn" id="actMove">➔ Verschieben</button>
+          <button type="button" class="btn" id="actCut">✂ Ausschneiden</button>
+          <button type="button" class="btn" id="actCopy">❐ Kopieren</button>
+        </div>
+      </div>
+    </div>
+
+    <div style="display:flex;gap:8px;margin-top:12px;">
+      <button type="button" class="btn danger" id="deleteBlockBtn" style="display:none;">Löschen</button>
+      <button type="button" class="btn primary" id="saveBlockBtn" style="flex:1;">Speichern</button>
+    </div>
+  </div>
+</div>
+
+<!-- Series Scope Modal -->
+<div class="modal-backdrop" id="seriesModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3 id="seriesModalTitle">Serienblock</h3>
+      <button class="icon-btn" onclick="closeModal('seriesModal')">✕</button>
+    </div>
+    <p style="font-size:13px;color:var(--text-muted);margin-top:0;">Dieser Block gehört zu einer Serie. Wie möchtest du fortfahren?</p>
+    <div style="display:flex;flex-direction:column;gap:8px;">
+      <button class="btn primary" id="seriesOnlyOneBtn">Nur diesen Block</button>
+      <button class="btn" id="seriesAllFutureBtn">Alle zukünftigen Blöcke</button>
+    </div>
+  </div>
+</div>
+
+<!-- CSV Import Modal -->
+<div class="modal-backdrop" id="importModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>CSV- / Text-Import</h3>
+      <button class="icon-btn" onclick="closeModal('importModal')">✕</button>
+    </div>
+    <p style="font-size:12px;color:var(--text-muted);margin-top:0;line-height:1.45;">
+      Format: <code>Datum; Start; Ende; Titel; Ort; Kategorie; Wiederholung</code><br/>
+      Trennzeichen: <code>;</code>, <code>,</code> oder Tab. Optionale Spalten am Ende weglassen.<br/>
+      Unbestimmt: <code>2026-12-02; Einkaufen</code> oder <code>2026-12-02; unbestimmt; ; Einkaufen</code>
+    </p>
+    <div class="field">
+      <textarea id="csvInput" rows="5" placeholder="2026-12-02; 09:00; 10:30; Deep Work; Büro; Fokus&#10;2026-12-02; Einkaufen"></textarea>
+    </div>
+    <div class="field">
+      <label>Vorschau (<span id="csvCount">0</span> Einträge)</label>
+      <div class="preview-list" id="csvPreview">Noch keine gültigen Zeilen erkannt.</div>
+    </div>
+    <div style="display:flex;gap:8px;">
+      <button class="btn" onclick="closeModal('importModal')">Abbrechen</button>
+      <button class="btn primary" id="confirmCsvBtn" style="flex:1;">Importieren</button>
+    </div>
+  </div>
+</div>
+
+<!-- Backup & Sync Modal (NEW) -->
+<div class="modal-backdrop" id="syncModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Backup, Export & Sync</h3>
+      <button class="icon-btn" onclick="closeModal('syncModal')">✕</button>
+    </div>
+
+    <div class="sync-card">
+      <h4>1. Daten sichern oder auf anderes Gerät übertragen (JSON)</h4>
+      <p>Enthält alle Termine, „Zeitlich unbestimmt“-Aufgaben, Kategorien, Farben, Status-Häkchen und Einstellungen.</p>
+      <div class="row-2">
+        <button class="btn primary" id="copyJsonBtn">📋 Backup kopieren</button>
+        <button class="btn" id="downloadJsonBtn">⬇ JSON-Datei</button>
+      </div>
+    </div>
+
+    <div class="sync-card">
+      <h4>2. Backup wiederherstellen / einfügen (JSON)</h4>
+      <p>Füge ein kopiertes Backup ein oder wähle eine gespeicherte <code>.json</code>-Datei aus.</p>
+      <div class="field">
+        <textarea id="jsonImportText" rows="3" placeholder='{"version":1,"blocks":[...]}'></textarea>
+      </div>
+      <div style="margin-bottom:8px;">
+        <input type="file" id="jsonFileInput" accept=".json,application/json" style="font-size:12px;width:100%;" />
+      </div>
+      <div class="row-2">
+        <button class="btn warn" id="restoreReplaceBtn">Ersetzen (Sync)</button>
+        <button class="btn" id="restoreMergeBtn">Zusammenführen</button>
+      </div>
+    </div>
+
+    <div class="sync-card" style="margin-bottom:0;">
+      <h4>3. Als Tabelle / CSV exportieren</h4>
+      <p>Exportiert alle Blöcke im CSV-Format (kompatibel mit Excel & dem CSV-Import).</p>
+      <div class="row-2">
+        <button class="btn" id="copyCsvBtn">📋 CSV kopieren</button>
+        <button class="btn" id="downloadCsvBtn">⬇ CSV-Datei</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Settings / Theme Modal -->
+<div class="modal-backdrop" id="settingsModal">
+  <div class="modal">
+    <div class="modal-head">
+      <h3>Design & Einstellungen</h3>
+      <button class="icon-btn" onclick="closeModal('settingsModal')">✕</button>
+    </div>
+    <div class="field">
+      <label>Farbschema (Theme)</label>
+      <select id="themeSelect">
+        <option value="auto">Automatisch (Sonnenstand Köln)</option>
+        <option value="light">Hell (Light Mode)</option>
+        <option value="dark">Dunkel (Dark Mode)</option>
+      </select>
+      <div class="sun-info" id="sunInfoText"></div>
+    </div>
+    <div class="field">
+      <label>Zeitraster</label>
+      <select id="hoursSelect">
+        <option value="6-23">06:00 – 23:00 Uhr</option>
+        <option value="0-24">00:00 – 24:00 Uhr</option>
+      </select>
+    </div>
+    <button class="btn primary" style="width:100%;" onclick="closeModal('settingsModal')">Fertig</button>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+(() => {
+  const STORAGE_KEY = 'tb_calendar_v1';
+  const ZOOM_LEVELS = [38, 52, 68, 88]; // px per hour
+  const DEFAULT_CATS = [
+    { id: 'c_work', name: 'Arbeit', color: '#2563eb' },
+    { id: 'c_focus', name: 'Fokus', color: '#7c3aed' },
+    { id: 'c_priv', name: 'Privat', color: '#10b981' },
+    { id: 'c_sport', name: 'Sport', color: '#f59e0b' },
+    { id: 'c_imp', name: 'Wichtig', color: '#ef4444' }
+  ];
+
+  let state = loadState();
+  let view = 'week'; // 'month' | 'week' | 'day'
+  let anchorDate = new Date();
+  let editingId = null;
+  let selectedCatId = state.categories[0].id;
+  let selectedUntilDate = '';
+  let placementMode = null; // { type: 'move'|'cut'|'copy', blocks: [...] }
+  let multiMode = false;
+  let multiSelectedIds = [];
+  let pendingSeriesAction = null;
+
+  function loadState() {
+    try {
+      const raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        return {
+          blocks: Array.isArray(parsed.blocks) ? parsed.blocks : [],
+          categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...DEFAULT_CATS],
+          settings: Object.assign({ theme: 'auto', zoomIdx: 1, fullDay: false }, parsed.settings || {})
+        };
+      }
+    } catch (e) {}
+    return { blocks: [], categories: [...DEFAULT_CATS], settings: { theme: 'auto', zoomIdx: 1, fullDay: false } };
+  }
+
+  function saveState() {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+  }
+
+  // Date Helpers (local timezone safe)
+  const pad = n => String(n).padStart(2, '0');
+  const toDateStr = d => `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}`;
+  const parseDateStr = s => { const [y,m,d] = s.split('-').map(Number); return new Date(y, m-1, d); };
+  const addDays = (d, n) => { const x = new Date(d.getFullYear(), d.getMonth(), d.getDate() + n); return x; };
+  const startOfWeek = d => {
+    const day = (d.getDay() + 6) % 7; // Mon=0
+    return addDays(d, -day);
+  };
+  const minToTime = m => `${pad(Math.floor(m/60))}:${pad(m%60)}`;
+  const timeToMin = t => {
+    if (!t) return null;
+    const m = t.trim().match(/^(\d{1,2}):(\d{2})$/);
+    if (!m) return null;
+    return parseInt(m[1],10)*60 + parseInt(m[2],10);
+  };
+  const uid = () => 'b_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2,7);
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 2600);
+  }
+
+  // Cologne Solar Calculation (50.9375 N, 6.9603 E)
+  function getCologneSunTimes(date) {
+    const lat = 50.9375 * Math.PI / 180;
+    const lon = 6.9603;
+    const start = new Date(date.getFullYear(), 0, 0);
+    const dayOfYear = Math.floor((date - start) / 86400000);
+    const decl = 23.44 * Math.PI / 180 * Math.sin(2 * Math.PI * (284 + dayOfYear) / 365);
+    const cosH = (Math.cos(90.833 * Math.PI / 180) - Math.sin(lat) * Math.sin(decl)) / (Math.cos(lat) * Math.cos(decl));
+    const H = Math.acos(Math.max(-1, Math.min(1, cosH))) * 180 / Math.PI / 15; // hours
+    const B = 2 * Math.PI * (dayOfYear - 81) / 364;
+    const eqTime = (9.87 * Math.sin(2*B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B)) / 60; // hours
+    const tzOffset = -date.getTimezoneOffset() / 60;
+    const solarNoon = 12 - eqTime - lon / 15 + tzOffset;
+    const sunrise = solarNoon - H;
+    const sunset = solarNoon + H;
+    const fmt = h => `${pad(Math.floor(h))}:${pad(Math.round((h % 1) * 60) % 60)}`;
+    return { sunrise, sunset, sunriseStr: fmt(sunrise), sunsetStr: fmt(sunset) };
+  }
+
+  function applyTheme() {
+    const now = new Date();
+    const sun = getCologneSunTimes(now);
+    const nowH = now.getHours() + now.getMinutes() / 60;
+    let isDark = false;
+    if (state.settings.theme === 'dark') isDark = true;
+    else if (state.settings.theme === 'light') isDark = false;
+    else isDark = (nowH < sun.sunrise || nowH >= sun.sunset);
+
+    document.documentElement.setAttribute('data-theme', isDark ? 'dark' : 'light');
+    document.getElementById('themeColorMeta').setAttribute('content', isDark ? '#0b1120' : '#f8fafc');
+    document.getElementById('sunInfoText').textContent =
+      `Köln heute: Sonnenaufgang ca. ${sun.sunriseStr} Uhr · Sonnenuntergang ca. ${sun.sunsetStr} Uhr`;
+  }
+
+  function getHourRange() {
+    return state.settings.fullDay ? { start: 0, end: 24 } : { start: 6, end: 23 };
+  }
+
+  function getCat(id) {
+    return state.categories.find(c => c.id === id) || state.categories[0];
+  }
+
+  // Smart Gap Fitting
+  function fitIntoSlot(dateStr, startMin, durationMin, excludeIds = []) {
+    const { start: hStart, end: hEnd } = getHourRange();
+    const minBound = hStart * 60;
+    const maxBound = hEnd * 60;
+    let s = Math.max(minBound, Math.min(maxBound - 30, Math.round(startMin / 30) * 30));
+    let dur = Math.max(30, Math.round(durationMin / 30) * 30);
+
+    const dayBlocks = state.blocks
+      .filter(b => b.date === dateStr && !b.unbestimmt && !excludeIds.includes(b.id))
+      .sort((a, b) => a.start - b.start);
+
+    // Check if s falls inside an existing block -> push after it if possible
+    for (const b of dayBlocks) {
+      if (s >= b.start && s < b.end) {
+        s = b.end;
+      }
+    }
+    if (s >= maxBound) s = maxBound - 30;
+
+    let adjusted = false;
+    const nextBlock = dayBlocks.find(b => b.start > s);
+    const limit = nextBlock ? Math.min(nextBlock.start, maxBound) : maxBound;
+    if (s + dur > limit) {
+      const avail = limit - s;
+      if (avail >= 30) {
+        dur = Math.floor(avail / 30) * 30;
+        adjusted = true;
+      }
+    }
+    return { start: s, end: s + dur, adjusted, dur };
+  }
+
+  // Render Router
+  function render() {
+    document.documentElement.style.setProperty('--hour-h', ZOOM_LEVELS[state.settings.zoomIdx] + 'px');
+    document.getElementById('hoursToggleBtn').textContent = state.settings.fullDay ? '00–24' : '06–23';
+    document.getElementById('backToWeekBtn').style.display = view === 'day' ? 'inline-flex' : 'none';
+    document.querySelectorAll('#viewSeg button').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+    document.getElementById('multiBtn').classList.toggle('active', multiMode);
+
+    updateModeBanner();
+    updateHeaderTitle();
+
+    const main = document.getElementById('mainContainer');
+    if (view === 'month') renderMonth(main);
+    else renderGrid(main, view === 'week' ? 7 : 1);
+  }
+
+  function updateHeaderTitle() {
+    const months = ['Januar','Februar','März','April','Mai','Juni','Juli','August','September','Oktober','November','Dezember'];
+    const el = document.getElementById('headerTitle');
+    if (view === 'month') {
+      el.textContent = `${months[anchorDate.getMonth()]} ${anchorDate.getFullYear()}`;
+    } else if (view === 'week') {
+      const s = startOfWeek(anchorDate);
+      const e = addDays(s, 6);
+      el.textContent = `${s.getDate()}.${s.getMonth()+1}. – ${e.getDate()}.${e.getMonth()+1}.${e.getFullYear()}`;
+    } else {
+      const dows = ['So','Mo','Di','Mi','Do','Fr','Sa'];
+      el.textContent = `${dows[anchorDate.getDay()]}, ${anchorDate.getDate()}. ${months[anchorDate.getMonth()]}`;
+    }
+  }
+
+  function updateModeBanner() {
+    const banner = document.getElementById('modeBanner');
+    const text = document.getElementById('modeBannerText');
+    const acts = document.getElementById('modeBannerActions');
+    acts.innerHTML = '';
+    banner.className = 'mode-banner';
+
+    if (placementMode) {
+      banner.classList.add('show');
+      if (placementMode.type === 'move') banner.classList.add('move');
+      const labels = { move: 'Verschiebe', cut: 'Schneide aus', copy: 'Kopiere' };
+      const title = placementMode.blocks.length === 1
+        ? placementMode.blocks[0].title
+        : `${placementMode.blocks.length} Blöcke`;
+      text.textContent = `${labels[placementMode.type]}: ${title} – Tippe auf Ziel-Slot`;
+      const cancel = document.createElement('button');
+      cancel.className = 'banner-btn';
+      cancel.textContent = 'Abbrechen';
+      cancel.onclick = () => { placementMode = null; render(); };
+      acts.appendChild(cancel);
+    } else if (multiMode) {
+      banner.classList.add('show', 'multi');
+      text.textContent = `Mehrfachauswahl: ${multiSelectedIds.length} gewählt`;
+      if (multiSelectedIds.length > 0) {
+        [['➔', 'move'], ['✂', 'cut'], ['❐', 'copy']].forEach(([lbl, type]) => {
+          const btn = document.createElement('button');
+          btn.className = 'banner-btn';
+          btn.textContent = lbl;
+          btn.onclick = () => startMultiPlacement(type);
+          acts.appendChild(btn);
+        });
+      }
+      const cancel = document.createElement('button');
+      cancel.className = 'banner-btn';
+      cancel.textContent = 'Fertig';
+      cancel.onclick = () => { multiMode = false; multiSelectedIds = []; render(); };
+      acts.appendChild(cancel);
+    }
+  }
+
+  function startMultiPlacement(type) {
+    const chosen = state.blocks
+      .filter(b => multiSelectedIds.includes(b.id) && !b.unbestimmt)
+      .sort((a, b) => a.start - b.start);
+    if (!chosen.length) { showToast('Bitte zeitliche Blöcke auswählen'); return; }
+    placementMode = { type, blocks: chosen };
+    multiMode = false;
+    multiSelectedIds = [];
+    render();
+  }
+
+  // Month View
+  function renderMonth(container) {
+    const year = anchorDate.getFullYear();
+    const month = anchorDate.getMonth();
+    const first = new Date(year, month, 1);
+    const start = startOfWeek(first);
+    const todayStr = toDateStr(new Date());
+
+    let html = `<div class="month-view">
+      <div class="month-weekdays"><div>Mo</div><div>Di</div><div>Mi</div><div>Do</div><div>Fr</div><div>Sa</div><div>So</div></div>
+      <div class="month-grid">`;
+
+    for (let i = 0; i < 42; i++) {
+      const d = addDays(start, i);
+      const ds = toDateStr(d);
+      const dayBlocks = state.blocks.filter(b => b.date === ds);
+      const dots = dayBlocks.slice(0, 6).map(b => `<span class="month-dot" style="background:${getCat(b.categoryId).color}"></span>`).join('');
+      html += `<div class="month-cell ${d.getMonth()!==month?'other':''} ${ds===todayStr?'today':''}" data-date="${ds}">
+        <div class="month-num">${d.getDate()}</div>
+        <div class="month-dots">${dots}</div>
+        ${dayBlocks.length > 6 ? `<div class="month-count">+${dayBlocks.length-6}</div>` : ''}
+      </div>`;
+    }
+    html += `</div></div>`;
+    container.innerHTML = html;
+
+    container.querySelectorAll('.month-cell').forEach(cell => {
+      cell.onclick = () => {
+        anchorDate = parseDateStr(cell.dataset.date);
+        view = 'week';
+        render();
+      };
+    });
+  }
+
+  // Week / Day View
+  function renderGrid(container, numDays) {
+    const startDay = numDays === 7 ? startOfWeek(anchorDate) : new Date(anchorDate.getFullYear(), anchorDate.getMonth(), anchorDate.getDate());
+    const days = Array.from({ length: numDays }, (_, i) => addDays(startDay, i));
+    const todayStr = toDateStr(new Date());
+    const now = new Date();
+    const nowMin = now.getHours() * 60 + now.getMinutes();
+    const { start: hStart, end: hEnd } = getHourRange();
+    const totalHours = hEnd - hStart;
+    const hourH = ZOOM_LEVELS[state.settings.zoomIdx];
+    const gridCols = `var(--time-col) repeat(${numDays}, minmax(0, 1fr))`;
+    const dows = ['So','Mo','Di','Mi','Do','Fr','Sa'];
+
+    const wrap = document.createElement('div');
+    wrap.className = `calendar-wrap ${numDays === 1 ? 'day-mode' : ''}`;
+
+    // Headers
+    const headers = document.createElement('div');
+    headers.className = 'day-headers';
+    headers.style.gridTemplateColumns = gridCols;
+    headers.innerHTML = `<div class="day-header-spacer">KW</div>` + days.map(d => {
+      const ds = toDateStr(d);
+      return `<div class="day-header-cell ${ds===todayStr?'today':''}" data-date="${ds}">
+        <span class="dow">${dows[d.getDay()]}</span>
+        <span class="dom">${d.getDate()}</span>
+      </div>`;
+    }).join('');
+    headers.querySelectorAll('.day-header-cell').forEach(el => {
+      el.onclick = () => {
+        anchorDate = parseDateStr(el.dataset.date);
+        if (view === 'week') { view = 'day'; render(); }
+      };
+    });
+    wrap.appendChild(headers);
+
+    // Sticky Unbestimmt Row
+    const unbRow = document.createElement('div');
+    unbRow.className = 'unbestimmt-row';
+    unbRow.style.gridTemplateColumns = gridCols;
+    unbRow.innerHTML = `<div class="unbestimmt-label">Offen /<br>Ohne Zeit</div>`;
+    days.forEach(d => {
+      const ds = toDateStr(d);
+      const col = document.createElement('div');
+      col.className = 'unbestimmt-col';
+      col.dataset.date = ds;
+
+      const items = state.blocks.filter(b => b.date === ds && b.unbestimmt);
+      items.forEach(b => {
+        const el = document.createElement('div');
+        el.className = 'unbestimmt-item';
+        el.style.background = getCat(b.categoryId).color;
+        el.dataset.id = b.id;
+        el.innerHTML = `<span class="utitle">${b.status==='done'?'✓ ':''}${escapeHtml(b.title)}</span>`;
+        if (b.status !== 'done') {
+          const tBtn = document.createElement('button');
+          tBtn.className = 'tomorrow-btn';
+          tBtn.title = 'Auf morgen schieben';
+          tBtn.textContent = '→';
+          tBtn.onclick = e => {
+            e.stopPropagation();
+            b.date = toDateStr(addDays(parseDateStr(b.date), 1));
+            saveState(); render(); showToast('Auf morgen verschoben');
+          };
+          el.appendChild(tBtn);
+        }
+        setupUnbestimmtDrag(el, b);
+        col.appendChild(el);
+      });
+
+      const addBtn = document.createElement('button');
+      addBtn.className = 'unbestimmt-add';
+      addBtn.textContent = '+';
+      addBtn.onclick = () => {
+        if (placementMode) { executePlacement(ds, null, true); return; }
+        openCreateModal(ds, 540, true);
+      };
+      col.appendChild(addBtn);
+      unbRow.appendChild(col);
+    });
+    wrap.appendChild(unbRow);
+
+    // Grid Scroll
+    const scroll = document.createElement('div');
+    scroll.className = 'grid-scroll';
+    const inner = document.createElement('div');
+    inner.className = 'grid-inner';
+    inner.style.gridTemplateColumns = gridCols;
+    inner.style.height = (totalHours * hourH) + 'px';
+
+    // Time labels column
+    const timeCol = document.createElement('div');
+    timeCol.className = 'time-col';
+    for (let h = hStart; h < hEnd; h++) {
+      const lbl = document.createElement('div');
+      lbl.className = 'time-label';
+      lbl.textContent = `${pad(h)}:00`;
+      timeCol.appendChild(lbl);
+    }
+    inner.appendChild(timeCol);
+
+    // Day columns
+    days.forEach(d => {
+      const ds = toDateStr(d);
+      const col = document.createElement('div');
+      col.className = 'day-col';
+      col.dataset.date = ds;
+
+      // Tap empty slot
+      col.addEventListener('click', e => {
+        if (e.target !== col) return;
+        const rect = col.getBoundingClientRect();
+        const y = e.clientY - rect.top;
+        const mins = hStart * 60 + Math.floor((y / hourH) * 2) * 30;
+        if (placementMode) {
+          executePlacement(ds, mins, false);
+        } else {
+          openCreateModal(ds, mins, false);
+        }
+      });
+
+      // Now line
+      if (ds === todayStr && nowMin >= hStart * 60 && nowMin <= hEnd * 60) {
+        const nl = document.createElement('div');
+        nl.className = 'now-line';
+        nl.style.top = ((nowMin - hStart * 60) / 60 * hourH) + 'px';
+        col.appendChild(nl);
+      }
+
+      // Render Blocks
+      const dayBlocks = state.blocks.filter(b => b.date === ds && !b.unbestimmt);
+      dayBlocks.forEach(b => {
+        if (b.end <= hStart * 60 || b.start >= hEnd * 60) return;
+        const topPx = ((Math.max(b.start, hStart * 60) - hStart * 60) / 60) * hourH;
+        const heightPx = Math.max(20, ((Math.min(b.end, hEnd * 60) - Math.max(b.start, hStart * 60)) / 60) * hourH - 2);
+        const isPast = ds < todayStr || (ds === todayStr && b.end <= nowMin);
+
+        const el = document.createElement('div');
+        el.className = `block ${isPast ? 'past' : ''} ${multiSelectedIds.includes(b.id) ? 'selected' : ''}`;
+        el.style.top = topPx + 'px';
+        el.style.height = heightPx + 'px';
+        el.style.background = getCat(b.categoryId).color;
+        el.dataset.id = b.id;
+
+        const metaParts = [];
+        if (numDays === 1 || heightPx >= 36) metaParts.push(`${minToTime(b.start)}–${minToTime(b.end)}`);
+        if (b.rescheduledFrom) metaParts.push(`<span class="block-badge">➔ Verschoben</span>`);
+        if (b.seriesId) metaParts.push(`↻`);
+
+        el.innerHTML = `
+          <div class="resize-handle top"></div>
+          <div class="block-title">${escapeHtml(b.title)}</div>
+          ${metaParts.length ? `<div class="block-meta">${metaParts.join(' ')}</div>` : ''}
+          ${b.location ? `<div class="block-meta"><button class="block-pin" title="In Karten öffnen">📍 ${numDays===1?escapeHtml(b.location):'Karte'}</button></div>` : ''}
+          ${b.status === 'done' ? '<div class="status-overlay done">✓</div>' : ''}
+          ${b.status === 'skip' ? '<div class="status-overlay skip">✕</div>' : ''}
+          ${b.status === 'moved' ? '<div class="status-overlay moved">➔</div>' : ''}
+          <div class="resize-handle bottom"></div>
+        `;
+
+        const pin = el.querySelector('.block-pin');
+        if (pin) {
+          pin.onclick = e => {
+            e.stopPropagation();
+            const q = encodeURIComponent(b.location);
+            const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
+            window.open(isIOS ? `https://maps.apple.com/?q=${q}` : `https://www.google.com/maps/search/?api=1&query=${q}`, '_blank');
+          };
+        }
+
+        setupBlockInteractions(el, b, col, hourH, hStart, hEnd);
+        col.appendChild(el);
+      });
+
+      inner.appendChild(col);
+    });
+
+    scroll.appendChild(inner);
+    wrap.appendChild(scroll);
+    container.innerHTML = '';
+    container.appendChild(wrap);
+
+    // Auto-scroll near Now line on first load
+    if (!renderGrid._scrolled) {
+      renderGrid._scrolled = true;
+      const targetMin = Math.max(hStart * 60, nowMin - 120);
+      scroll.scrollTop = ((targetMin - hStart * 60) / 60) * hourH;
+    }
+  }
+
+  // Drag & Resize on Grid Blocks
+  function setupBlockInteractions(el, block, col, hourH, hStart, hEnd) {
+    let mode = null; // 'drag' | 'resize-top' | 'resize-bottom'
+    let startY = 0, startX = 0, moved = false;
+    let origStart = block.start, origEnd = block.end;
+    let preview = null;
+
+    el.addEventListener('pointerdown', e => {
+      if (e.target.closest('.block-pin')) return;
+      if (e.target.classList.contains('top')) mode = 'resize-top';
+      else if (e.target.classList.contains('bottom')) mode = 'resize-bottom';
+      else mode = 'drag';
+
+      startY = e.clientY; startX = e.clientX; moved = false;
+      origStart = block.start; origEnd = block.end;
+      el.setPointerCapture(e.pointerId);
+    });
+
+    el.addEventListener('pointermove', e => {
+      if (!mode) return;
+      const dy = e.clientY - startY;
+      const dx = e.clientX - startX;
+      if (!moved && Math.hypot(dx, dy) < 7) return;
+      moved = true;
+      el.classList.add('dragging');
+
+      const stepMin = Math.round((dy / hourH) * 2) * 30;
+      if (mode === 'drag') {
+        const dur = origEnd - origStart;
+        const newS = Math.max(hStart * 60, Math.min(hEnd * 60 - dur, origStart + stepMin));
+        el.style.top = ((newS - hStart * 60) / 60 * hourH) + 'px';
+        el.dataset.dragStart = newS;
+
+        // Highlight unbestimmt zone if dragged above grid
+        const unbEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.unbestimmt-col');
+        document.querySelectorAll('.unbestimmt-col.drop-hover').forEach(x => x.classList.remove('drop-hover'));
+        if (unbEl) unbEl.classList.add('drop-hover');
+      } else if (mode === 'resize-bottom') {
+        const newE = Math.max(origStart + 30, Math.min(hEnd * 60, origEnd + stepMin));
+        el.style.height = Math.max(20, ((newE - origStart) / 60 * hourH) - 2) + 'px';
+        el.dataset.dragEnd = newE;
+      } else if (mode === 'resize-top') {
+        const newS = Math.min(origEnd - 30, Math.max(hStart * 60, origStart + stepMin));
+        el.style.top = ((newS - hStart * 60) / 60 * hourH) + 'px';
+        el.style.height = Math.max(20, ((origEnd - newS) / 60 * hourH) - 2) + 'px';
+        el.dataset.dragStart = newS;
+      }
+    });
+
+    const finish = e => {
+      if (!mode) return;
+      el.classList.remove('dragging');
+      document.querySelectorAll('.unbestimmt-col.drop-hover').forEach(x => x.classList.remove('drop-hover'));
+
+      if (!moved) {
+        mode = null;
+        if (multiMode) {
+          toggleMultiSelect(block);
+        } else {
+          openEditModal(block.id);
+        }
+        return;
+      }
+
+      if (mode === 'drag') {
+        el.style.pointerEvents = 'none';
+        const target = document.elementFromPoint(e.clientX, e.clientY);
+        el.style.pointerEvents = '';
+        const unbCol = target?.closest('.unbestimmt-col');
+        const dayCol = target?.closest('.day-col');
+
+        if (unbCol) {
+          block.date = unbCol.dataset.date;
+          block.unbestimmt = true;
+          saveState(); render(); showToast('In „Zeitlich unbestimmt“ verschoben');
+        } else {
+          const targetDate = dayCol ? dayCol.dataset.date : block.date;
+          const newStart = el.dataset.dragStart !== undefined ? Number(el.dataset.dragStart) : origStart;
+          const dur = origEnd - origStart;
+          const fitted = fitIntoSlot(targetDate, newStart, dur, [block.id]);
+          block.date = targetDate;
+          block.start = fitted.start;
+          block.end = fitted.end;
+          saveState(); render();
+          if (fitted.adjusted) showToast(`Zeit der Aufgabe automatisch auf ${fitted.dur/60} Std. angepasst`);
+        }
+      } else if (mode === 'resize-bottom') {
+        const newE = el.dataset.dragEnd !== undefined ? Number(el.dataset.dragEnd) : origEnd;
+        block.end = newE;
+        saveState(); render();
+      } else if (mode === 'resize-top') {
+        const newS = el.dataset.dragStart !== undefined ? Number(el.dataset.dragStart) : origStart;
+        block.start = newS;
+        saveState(); render();
+      }
+      mode = null;
+    };
+
+    el.addEventListener('pointerup', finish);
+    el.addEventListener('pointercancel', finish);
+  }
+
+  // Drag from Unbestimmt into Time Grid
+  function setupUnbestimmtDrag(el, block) {
+    let startX = 0, startY = 0, dragging = false, ghost = null;
+
+    el.addEventListener('pointerdown', e => {
+      if (e.target.closest('.tomorrow-btn')) return;
+      startX = e.clientX; startY = e.clientY; dragging = false;
+      el.setPointerCapture(e.pointerId);
+    });
+
+    el.addEventListener('pointermove', e => {
+      if (!el.hasPointerCapture(e.pointerId)) return;
+      if (!dragging && Math.hypot(e.clientX - startX, e.clientY - startY) < 8) return;
+      dragging = true;
+      if (!ghost) {
+        ghost = el.cloneNode(true);
+        ghost.style.position = 'fixed';
+        ghost.style.zIndex = '99';
+        ghost.style.width = '110px';
+        ghost.style.pointerEvents = 'none';
+        ghost.style.opacity = '0.9';
+        document.body.appendChild(ghost);
+      }
+      ghost.style.left = (e.clientX - 55) + 'px';
+      ghost.style.top = (e.clientY - 14) + 'px';
+    });
+
+    const endDrag = e => {
+      if (!el.hasPointerCapture(e.pointerId)) return;
+      el.releasePointerCapture(e.pointerId);
+      if (ghost) { ghost.remove(); ghost = null; }
+      if (!dragging) {
+        openEditModal(block.id);
+        return;
+      }
+      const target = document.elementFromPoint(e.clientX, e.clientY);
+      const dayCol = target?.closest('.day-col');
+      const unbCol = target?.closest('.unbestimmt-col');
+      if (dayCol) {
+        const { start: hStart } = getHourRange();
+        const hourH = ZOOM_LEVELS[state.settings.zoomIdx];
+        const rect = dayCol.getBoundingClientRect();
+        const y = e.clientY - rect.top;
+        const rawMin = hStart * 60 + Math.floor((y / hourH) * 2) * 30;
+        const dur = (block.end && block.start && block.end > block.start) ? (block.end - block.start) : 60;
+        const fitted = fitIntoSlot(dayCol.dataset.date, rawMin, dur, [block.id]);
+        block.date = dayCol.dataset.date;
+        block.unbestimmt = false;
+        block.start = fitted.start;
+        block.end = fitted.end;
+        saveState(); render();
+        if (fitted.adjusted) showToast(`Zeit automatisch auf ${fitted.dur/60} Std. angepasst`);
+      } else if (unbCol && unbCol.dataset.date !== block.date) {
+        block.date = unbCol.dataset.date;
+        saveState(); render();
+      }
+    };
+
+    el.addEventListener('pointerup', endDrag);
+    el.addEventListener('pointercancel', endDrag);
+  }
+
+  function toggleMultiSelect(block) {
+    if (block.unbestimmt) { showToast('Mehrfachauswahl nur für zeitliche Blöcke'); return; }
+    const idx = multiSelectedIds.indexOf(block.id);
+    if (idx >= 0) {
+      multiSelectedIds.splice(idx, 1);
+    } else {
+      if (multiSelectedIds.length > 0) {
+        const first = state.blocks.find(b => b.id === multiSelectedIds[0]);
+        if (first && first.date !== block.date) {
+          showToast('Bitte Blöcke desselben Tages wählen');
+          return;
+        }
+      }
+      multiSelectedIds.push(block.id);
+    }
+    render();
+  }
+
+  // Execute Placement (Move / Cut / Copy)
+  function executePlacement(targetDate, targetMin, toUnbestimmt) {
+    const { type, blocks } = placementMode;
+    const baseStart = blocks[0].start || 540;
+    let adjustedMsg = null;
+
+    blocks.forEach((orig, idx) => {
+      const dur = orig.unbestimmt ? 60 : (orig.end - orig.start);
+      const offset = orig.unbestimmt ? idx * 60 : (orig.start - baseStart);
+      let newStart = targetMin !== null ? targetMin + offset : 540;
+      let newEnd = newStart + dur;
+
+      if (!toUnbestimmt) {
+        const exclude = type === 'cut' ? [orig.id] : [];
+        const fitted = fitIntoSlot(targetDate, newStart, dur, exclude);
+        newStart = fitted.start;
+        newEnd = fitted.end;
+        if (fitted.adjusted) adjustedMsg = `Zeit der Aufgabe automatisch auf ${fitted.dur/60} Std. angepasst`;
+      }
+
+      if (type === 'move') {
+        const liveOrig = state.blocks.find(b => b.id === orig.id);
+        if (liveOrig) liveOrig.status = 'moved';
+        state.blocks.push({
+          ...orig,
+          id: uid(),
+          date: targetDate,
+          unbestimmt: toUnbestimmt,
+          start: newStart,
+          end: newEnd,
+          status: null,
+          rescheduledFrom: orig.date,
+          seriesId: null
+        });
+      } else if (type === 'cut') {
+        const liveOrig = state.blocks.find(b => b.id === orig.id);
+        if (liveOrig) {
+          liveOrig.date = targetDate;
+          liveOrig.unbestimmt = toUnbestimmt;
+          liveOrig.start = newStart;
+          liveOrig.end = newEnd;
+          liveOrig.seriesId = null;
+        }
+      } else if (type === 'copy') {
+        state.blocks.push({
+          ...orig,
+          id: uid(),
+          date: targetDate,
+          unbestimmt: toUnbestimmt,
+          start: newStart,
+          end: newEnd,
+          status: null,
+          seriesId: null
+        });
+      }
+    });
+
+    placementMode = null;
+    saveState();
+    render();
+    showToast(adjustedMsg || 'Erfolgreich eingefügt');
+  }
+
+  // Modal Logic
+  function populateTimeSelects() {
+    const sEl = document.getElementById('fStart');
+    const eEl = document.getElementById('fEnd');
+    sEl.innerHTML = ''; eEl.innerHTML = '';
+    for (let m = 0; m <= 24 * 60; m += 30) {
+      const t = minToTime(m);
+      if (m < 24 * 60) sEl.innerHTML += `<option value="${m}">${t}</option>`;
+      if (m > 0) eEl.innerHTML += `<option value="${m}">${t}</option>`;
+    }
+  }
+
+  function renderCategoryPills() {
+    const wrap = document.getElementById('fCatList');
+    wrap.innerHTML = '';
+    state.categories.forEach(c => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `cat-pill ${c.id === selectedCatId ? 'selected' : ''}`;
+      btn.innerHTML = `<span class="cat-dot" style="background:${c.color}"></span>${escapeHtml(c.name)}`;
+      btn.onclick = () => { selectedCatId = c.id; renderCategoryPills(); };
+      wrap.appendChild(btn);
+    });
+  }
+
+  function renderRepeatDateOptions() {
+    const freq = document.getElementById('fFreq').value;
+    const baseStr = document.getElementById('fDate').value || toDateStr(new Date());
+    const list = document.getElementById('repeatDatesList');
+    list.innerHTML = '';
+    if (freq === 'none') return;
+
+    const base = parseDateStr(baseStr);
+    const dows = ['So','Mo','Di','Mi','Do','Fr','Sa'];
+    for (let i = 1; i <= 14; i++) {
+      const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+      if (freq === 'daily') d.setDate(d.getDate() + i);
+      else if (freq === 'weekly') d.setDate(d.getDate() + i * 7);
+      else if (freq === 'monthly') d.setMonth(d.getMonth() + i);
+      else if (freq === 'yearly') d.setFullYear(d.getFullYear() + i);
+      const ds = toDateStr(d);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `date-pick-btn ${selectedUntilDate === ds ? 'selected' : ''}`;
+      btn.textContent = `${dows[d.getDay()]}, ${pad(d.getDate())}.${pad(d.getMonth()+1)}.${d.getFullYear()}`;
+      btn.onclick = () => { selectedUntilDate = ds; renderRepeatDateOptions(); };
+      list.appendChild(btn);
+    }
+  }
+
+  function openCreateModal(dateStr, startMin, isUnbestimmt) {
+    editingId = null;
+    document.getElementById('blockModalTitle').textContent = 'Neuer Block';
+    document.getElementById('fTitle').value = '';
+    document.getElementById('fDate').value = dateStr;
+    document.getElementById('fUnbestimmt').value = isUnbestimmt ? '1' : '0';
+    document.getElementById('fTimeRow').style.display = isUnbestimmt ? 'none' : 'grid';
+    document.getElementById('fStart').value = startMin;
+    document.getElementById('fEnd').value = Math.min(24 * 60, startMin + 60);
+    document.getElementById('fLocation').value = '';
+    document.getElementById('fFreq').value = 'none';
+    document.getElementById('fRepeatEndType').value = 'indefinite';
+    selectedUntilDate = '';
+    selectedCatId = state.categories[0].id;
+    renderCategoryPills();
+
+    ['secLocation', 'secNewCat', 'secRepeat', 'repeatDatesWrap', 'editOnlyWrap', 'deleteBlockBtn']
+      .forEach(id => document.getElementById(id).style.display = 'none');
+    ['chipLocation', 'chipNewCat', 'chipRepeat'].forEach(id => document.getElementById(id).classList.remove('active'));
+
+    openModal('blockModal');
+    setTimeout(() => document.getElementById('fTitle').focus(), 80);
+  }
+
+  function openEditModal(id) {
+    const b = state.blocks.find(x => x.id === id);
+    if (!b) return;
+    editingId = id;
+    document.getElementById('blockModalTitle').textContent = 'Block bearbeiten';
+    document.getElementById('fTitle').value = b.title;
+    document.getElementById('fDate').value = b.date;
+    document.getElementById('fUnbestimmt').value = b.unbestimmt ? '1' : '0';
+    document.getElementById('fTimeRow').style.display = b.unbestimmt ? 'none' : 'grid';
+    document.getElementById('fStart').value = b.start || 540;
+    document.getElementById('fEnd').value = b.end || 600;
+    document.getElementById('fLocation').value = b.location || '';
+    document.getElementById('fFreq').value = 'none';
+    selectedCatId = b.categoryId || state.categories[0].id;
+    renderCategoryPills();
+
+    document.getElementById('secLocation').style.display = b.location ? 'block' : 'none';
+    document.getElementById('chipLocation').classList.toggle('active', !!b.location);
+    document.getElementById('secNewCat').style.display = 'none';
+    document.getElementById('secRepeat').style.display = 'none';
+    document.getElementById('editOnlyWrap').style.display = 'block';
+    document.getElementById('deleteBlockBtn').style.display = 'block';
+
+    openModal('blockModal');
+  }
+
+  function saveBlockFromModal() {
+    const title = document.getElementById('fTitle').value.trim();
+    if (!title) { showToast('Bitte einen Titel eingeben'); return; }
+    const date = document.getElementById('fDate').value;
+    const unbestimmt = document.getElementById('fUnbestimmt').value === '1';
+    const start = Number(document.getElementById('fStart').value);
+    const end = Math.max(start + 30, Number(document.getElementById('fEnd').value));
+    const location = document.getElementById('fLocation').value.trim();
+    const freq = document.getElementById('fFreq').value;
+    const endType = document.getElementById('fRepeatEndType').value;
+
+    if (editingId) {
+      const b = state.blocks.find(x => x.id === editingId);
+      if (!b) return;
+      const applyChanges = target => {
+        target.title = title;
+        target.categoryId = selectedCatId;
+        target.unbestimmt = unbestimmt;
+        target.start = start;
+        target.end = end;
+        target.location = location;
+      };
+      if (b.seriesId) {
+        pendingSeriesAction = {
+          mode: 'edit',
+          block: b,
+          runOne: () => { b.date = date; applyChanges(b); saveState(); closeModal('blockModal'); render(); },
+          runFuture: () => {
+            state.blocks.filter(x => x.seriesId === b.seriesId && x.date >= b.date).forEach(applyChanges);
+            saveState(); closeModal('blockModal'); render();
+          }
+        };
+        openModal('seriesModal');
+        return;
+      }
+      b.date = date;
+      applyChanges(b);
+    } else {
+      const seriesId = freq !== 'none' ? 's_' + Date.now().toString(36) : null;
+      const dates = [date];
+      if (freq !== 'none') {
+        const base = parseDateStr(date);
+        const maxCount = endType === 'until' ? 365 : (freq === 'daily' ? 60 : freq === 'weekly' ? 26 : 12);
+        for (let i = 1; i <= maxCount; i++) {
+          const d = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+          if (freq === 'daily') d.setDate(d.getDate() + i);
+          else if (freq === 'weekly') d.setDate(d.getDate() + i * 7);
+          else if (freq === 'monthly') d.setMonth(d.getMonth() + i);
+          else if (freq === 'yearly') d.setFullYear(d.getFullYear() + i);
+          const ds = toDateStr(d);
+          if (endType === 'until' && selectedUntilDate && ds > selectedUntilDate) break;
+          dates.push(ds);
+        }
+      }
+      dates.forEach(ds => {
+        let s = start, e = end;
+        if (!unbestimmt) {
+          const fitted = fitIntoSlot(ds, start, end - start);
+          s = fitted.start; e = fitted.end;
+        }
+        state.blocks.push({
+          id: uid(), title, date: ds, unbestimmt, start: s, end: e,
+          categoryId: selectedCatId, location, status: null, seriesId
+        });
+      });
+    }
+
+    saveState();
+    closeModal('blockModal');
+    render();
+  }
+
+  // CSV Import Parsing
+  function parseCsvText(raw) {
+    const lines = raw.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+    const items = [];
+    for (const line of lines) {
+      const sep = line.includes(';') ? ';' : (line.includes('\t') ? '\t' : ',');
+      const cols = line.split(sep).map(c => c.trim());
+      if (cols.length < 2) continue;
+      const dateMatch = cols[0].match(/^(\d{4}-\d{2}-\d{2})$/) || cols[0].match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+      if (!dateMatch) continue;
+      const dateStr = cols[0].includes('.') ? `${dateMatch[3]}-${pad(dateMatch[2])}-${pad(dateMatch[1])}` : cols[0];
+
+      let unbestimmt = false, start = 540, end = 600, title = '', location = '', catName = '', freq = 'none';
+      if (cols.length === 2) {
+        unbestimmt = true; title = cols[1];
+      } else if (!cols[1] || cols[1].toLowerCase() === 'unbestimmt') {
+        unbestimmt = true; title = cols[3] || cols[2] || '';
+        location = cols[4] || ''; catName = cols[5] || ''; freq = cols[6] || 'none';
+      } else {
+        const s = timeToMin(cols[1]);
+        const e = timeToMin(cols[2]);
+        if (s === null) continue;
+        start = s; end = e !== null && e > s ? e : s + 60;
+        title = cols[3] || 'Ohne Titel';
+        location = cols[4] || ''; catName = cols[5] || ''; freq = cols[6] || 'none';
+      }
+      if (!title) continue;
+      items.push({ date: dateStr, unbestimmt, start, end, title, location, catName, freq });
+    }
+    return items;
+  }
+
+  // NEW: JSON & CSV Export / Sync
+  function buildBackupJson() {
+    return JSON.stringify({
+      version: 1,
+      exportedAt: new Date().toISOString(),
+      blocks: state.blocks,
+      categories: state.categories,
+      settings: state.settings
+    }, null, 2);
+  }
+
+  function buildCsvExport() {
+    const header = 'Datum; Startzeit; Endzeit; Titel; Ort; Kategorie; Status';
+    const rows = state.blocks
+      .slice()
+      .sort((a, b) => (a.date + (a.unbestimmt ? '0000' : pad(a.start))).localeCompare(b.date + (b.unbestimmt ? '0000' : pad(b.start))))
+      .map(b => {
+        const cat = getCat(b.categoryId).name;
+        const clean = s => String(s || '').replace(/;/g, ',').replace(/\n/g, ' ');
+        if (b.unbestimmt) {
+          return `${b.date}; unbestimmt; ; ${clean(b.title)}; ${clean(b.location)}; ${clean(cat)}; ${b.status || ''}`;
+        }
+        return `${b.date}; ${minToTime(b.start)}; ${minToTime(b.end)}; ${clean(b.title)}; ${clean(b.location)}; ${clean(cat)}; ${b.status || ''}`;
+      });
+    return [header, ...rows].join('\n');
+  }
+
+  async function copyToClipboard(text, okMsg) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast(okMsg);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = text; document.body.appendChild(ta); ta.select();
+      document.execCommand('copy'); ta.remove();
+      showToast(okMsg);
+    }
+  }
+
+  function downloadFile(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url; a.download = filename;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function importBackupJson(rawText, mode) {
+    try {
+      const data = JSON.parse(rawText);
+      if (!data || !Array.isArray(data.blocks)) throw new Error('Ungültiges Format');
+      if (mode === 'replace') {
+        state.blocks = data.blocks;
+        if (Array.isArray(data.categories) && data.categories.length) state.categories = data.categories;
+        if (data.settings) state.settings = Object.assign(state.settings, data.settings);
+      } else {
+        const existingIds = new Set(state.blocks.map(b => b.id));
+        data.blocks.forEach(b => { if (!existingIds.has(b.id)) state.blocks.push(b); });
+        if (Array.isArray(data.categories)) {
+          const catIds = new Set(state.categories.map(c => c.id));
+          data.categories.forEach(c => { if (!catIds.has(c.id)) state.categories.push(c); });
+        }
+      }
+      saveState();
+      applyTheme();
+      render();
+      closeModal('syncModal');
+      document.getElementById('jsonImportText').value = '';
+      showToast(mode === 'replace' ? 'Backup vollständig wiederhergestellt' : 'Daten zusammengeführt');
+    } catch (e) {
+      showToast('Fehler: Ungültiges JSON-Backup');
+    }
+  }
+
+  function escapeHtml(s) {
+    return String(s || '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+  }
+
+  window.openModal = id => document.getElementById(id).classList.add('open');
+  window.closeModal = id => document.getElementById(id).classList.remove('open');
+
+  // Wire Events
+  document.getElementById('prevBtn').onclick = () => {
+    if (view === 'month') anchorDate = new Date(anchorDate.getFullYear(), anchorDate.getMonth() - 1, 1);
+    else if (view === 'week') anchorDate = addDays(anchorDate, -7);
+    else anchorDate = addDays(anchorDate, -1);
+    render();
+  };
+  document.getElementById('nextBtn').onclick = () => {
+    if (view === 'month') anchorDate = new Date(anchorDate.getFullYear(), anchorDate.getMonth() + 1, 1);
+    else if (view === 'week') anchorDate = addDays(anchorDate, 7);
+    else anchorDate = addDays(anchorDate, 1);
+    render();
+  };
+  document.getElementById('todayBtn').onclick = () => { anchorDate = new Date(); render(); };
+  document.getElementById('headerTitle').onclick = () => { view = view === 'month' ? 'week' : 'month'; render(); };
+  document.getElementById('backToWeekBtn').onclick = () => { view = 'week'; render(); };
+
+  document.querySelectorAll('#viewSeg button').forEach(btn => {
+    btn.onclick = () => { view = btn.dataset.view; render(); };
+  });
+
+  document.getElementById('zoomInBtn').onclick = () => {
+    if (state.settings.zoomIdx < ZOOM_LEVELS.length - 1) { state.settings.zoomIdx++; saveState(); render(); }
+  };
+  document.getElementById('zoomOutBtn').onclick = () => {
+    if (state.settings.zoomIdx > 0) { state.settings.zoomIdx--; saveState(); render(); }
+  };
+  document.getElementById('hoursToggleBtn').onclick = () => {
+    state.settings.fullDay = !state.settings.fullDay; saveState(); render();
+  };
+  document.getElementById('multiBtn').onclick = () => {
+    multiMode = !multiMode; multiSelectedIds = []; render();
+  };
+
+  // Chips & Modal Controls
+  document.getElementById('fUnbestimmt').onchange = e => {
+    document.getElementById('fTimeRow').style.display = e.target.value === '1' ? 'none' : 'grid';
+  };
+  document.getElementById('chipLocation').onclick = () => {
+    const sec = document.getElementById('secLocation');
+    const show = sec.style.display === 'none';
+    sec.style.display = show ? 'block' : 'none';
+    document.getElementById('chipLocation').classList.toggle('active', show);
+  };
+  document.getElementById('chipNewCat').onclick = () => {
+    const sec = document.getElementById('secNewCat');
+    const show = sec.style.display === 'none';
+    sec.style.display = show ? 'block' : 'none';
+    document.getElementById('chipNewCat').classList.toggle('active', show);
+  };
+  document.getElementById('addCatBtn').onclick = () => {
+    const name = document.getElementById('fNewCatName').value.trim();
+    const color = document.getElementById('fNewCatColor').value;
+    if (!name) return;
+    const cat = { id: 'c_' + Date.now().toString(36), name, color };
+    state.categories.push(cat);
+    selectedCatId = cat.id;
+    document.getElementById('fNewCatName').value = '';
+    document.getElementById('secNewCat').style.display = 'none';
+    saveState(); renderCategoryPills();
+  };
+  document.getElementById('chipRepeat').onclick = () => {
+    const sec = document.getElementById('secRepeat');
+    const show = sec.style.display === 'none';
+    sec.style.display = show ? 'block' : 'none';
+    document.getElementById('chipRepeat').classList.toggle('active', show);
+  };
+  document.getElementById('fFreq').onchange = renderRepeatDateOptions;
+  document.getElementById('fDate').onchange = renderRepeatDateOptions;
+  document.getElementById('fRepeatEndType').onchange = e => {
+    document.getElementById('repeatDatesWrap').style.display = e.target.value === 'until' ? 'block' : 'none';
+    renderRepeatDateOptions();
+  };
+
+  document.getElementById('saveBlockBtn').onclick = saveBlockFromModal;
+  document.getElementById('deleteBlockBtn').onclick = () => {
+    const b = state.blocks.find(x => x.id === editingId);
+    if (!b) return;
+    if (b.seriesId) {
+      pendingSeriesAction = {
+        runOne: () => { state.blocks = state.blocks.filter(x => x.id !== b.id); saveState(); closeModal('blockModal'); render(); },
+        runFuture: () => { state.blocks = state.blocks.filter(x => !(x.seriesId === b.seriesId && x.date >= b.date)); saveState(); closeModal('blockModal'); render(); }
+      };
+      openModal('seriesModal');
+    } else {
+      state.blocks = state.blocks.filter(x => x.id !== b.id);
+      saveState(); closeModal('blockModal'); render();
+    }
+  };
+
+  document.getElementById('seriesOnlyOneBtn').onclick = () => { closeModal('seriesModal'); pendingSeriesAction?.runOne(); };
+  document.getElementById('seriesAllFutureBtn').onclick = () => { closeModal('seriesModal'); pendingSeriesAction?.runFuture(); };
+
+  // Status & Placement Actions in Modal
+  const setStatus = st => {
+    const b = state.blocks.find(x => x.id === editingId);
+    if (!b) return;
+    if (st === 'moved') {
+      closeModal('blockModal');
+      placementMode = { type: 'move', blocks: [b] };
+      render();
+      return;
+    }
+    b.status = st;
+    saveState(); closeModal('blockModal'); render();
+  };
+  document.getElementById('stNone').onclick = () => setStatus(null);
+  document.getElementById('stDone').onclick = () => setStatus('done');
+  document.getElementById('stSkip').onclick = () => setStatus('skip');
+  document.getElementById('stMove').onclick = () => setStatus('moved');
+
+  const triggerPlacement = type => {
+    const b = state.blocks.find(x => x.id === editingId);
+    if (!b) return;
+    closeModal('blockModal');
+    placementMode = { type, blocks: [b] };
+    render();
+  };
+  document.getElementById('actMove').onclick = () => triggerPlacement('move');
+  document.getElementById('actCut').onclick = () => triggerPlacement('cut');
+  document.getElementById('actCopy').onclick = () => triggerPlacement('copy');
+
+  // CSV Import Modal
+  document.getElementById('importBtn').onclick = () => {
+    document.getElementById('csvInput').value = '';
+    document.getElementById('csvPreview').textContent = 'Noch keine gültigen Zeilen erkannt.';
+    document.getElementById('csvCount').textContent = '0';
+    openModal('importModal');
+  };
+  document.getElementById('csvInput').oninput = e => {
+    const items = parseCsvText(e.target.value);
+    document.getElementById('csvCount').textContent = items.length;
+    document.getElementById('csvPreview').innerHTML = items.length
+      ? items.map(i => `<div class="preview-item"><b>${i.date}</b> ${i.unbestimmt ? '(Unbestimmt)' : `${minToTime(i.start)}–${minToTime(i.end)}`} · ${escapeHtml(i.title)}</div>`).join('')
+      : 'Noch keine gültigen Zeilen erkannt.';
+  };
+  document.getElementById('confirmCsvBtn').onclick = () => {
+    const items = parseCsvText(document.getElementById('csvInput').value);
+    if (!items.length) { showToast('Keine gültigen Zeilen gefunden'); return; }
+    const palette = ['#2563eb','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6'];
+    items.forEach(i => {
+      let cat = state.categories[0];
+      if (i.catName) {
+        cat = state.categories.find(c => c.name.toLowerCase() === i.catName.toLowerCase());
+        if (!cat) {
+          cat = { id: 'c_' + Date.now().toString(36) + Math.random().toString(36).slice(2,5), name: i.catName, color: palette[state.categories.length % palette.length] };
+          state.categories.push(cat);
+        }
+      }
+      state.blocks.push({
+        id: uid(), title: i.title, date: i.date, unbestimmt: i.unbestimmt,
+        start: i.start, end: i.end, categoryId: cat.id, location: i.location, status: null, seriesId: null
+      });
+    });
+    saveState(); closeModal('importModal'); render();
+    showToast(`${items.length} Einträge importiert`);
+  };
+
+  // Sync / Backup Modal Events
+  document.getElementById('syncBtn').onclick = () => openModal('syncModal');
+  document.getElementById('copyJsonBtn').onclick = () => copyToClipboard(buildBackupJson(), 'JSON-Backup in Zwischenablage kopiert');
+  document.getElementById('downloadJsonBtn').onclick = () => {
+    downloadFile(buildBackupJson(), `timeblock-backup-${toDateStr(new Date())}.json`, 'application/json');
+    showToast('JSON-Backup heruntergeladen');
+  };
+  document.getElementById('copyCsvBtn').onclick = () => copyToClipboard(buildCsvExport(), 'CSV in Zwischenablage kopiert');
+  document.getElementById('downloadCsvBtn').onclick = () => {
+    downloadFile(buildCsvExport(), `timeblock-export-${toDateStr(new Date())}.csv`, 'text/csv;charset=utf-8');
+    showToast('CSV-Datei heruntergeladen');
+  };
+  document.getElementById('jsonFileInput').onchange = e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = ev => { document.getElementById('jsonImportText').value = ev.target.result; showToast('Datei geladen – jetzt Ersetzen oder Zusammenführen wählen'); };
+    reader.readAsText(file);
+  };
+  document.getElementById('restoreReplaceBtn').onclick = () => {
+    const txt = document.getElementById('jsonImportText').value.trim();
+    if (!txt) { showToast('Bitte zuerst JSON einfügen oder Datei wählen'); return; }
+    importBackupJson(txt, 'replace');
+  };
+  document.getElementById('restoreMergeBtn').onclick = () => {
+    const txt = document.getElementById('jsonImportText').value.trim();
+    if (!txt) { showToast('Bitte zuerst JSON einfügen oder Datei wählen'); return; }
+    importBackupJson(txt, 'merge');
+  };
+
+  // Settings Modal
+  document.getElementById('settingsBtn').onclick = () => {
+    document.getElementById('themeSelect').value = state.settings.theme;
+    document.getElementById('hoursSelect').value = state.settings.fullDay ? '0-24' : '6-23';
+    openModal('settingsModal');
+  };
+  document.getElementById('themeSelect').onchange = e => {
+    state.settings.theme = e.target.value; saveState(); applyTheme();
+  };
+  document.getElementById('hoursSelect').onchange = e => {
+    state.settings.fullDay = e.target.value === '0-24'; saveState(); render();
+  };
+
+  // Init
+  populateTimeSelects();
+  applyTheme();
+  render();
+  setInterval(() => { applyTheme(); if (view !== 'month') render(); }, 60000);
+})();
+</script>
+</body>
+</html>
