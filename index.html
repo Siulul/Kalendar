@@ -222,19 +222,20 @@
 
     /* Time Block */
     .block {
-      position: absolute; left: 2px; right: 2px; border-radius: 7px;
+      position: absolute; left: 2px; width: calc(100% - 4px); border-radius: 7px;
       padding: 3px 5px; color: #fff; font-size: 11px; overflow: hidden;
-      z-index: 8; cursor: grab; touch-action: none;
+      z-index: 8; cursor: grab; touch-action: none; overscroll-behavior: none;
       box-shadow: 0 2px 6px rgba(0,0,0,0.16);
       display: flex; flex-direction: column; justify-content: flex-start;
-      transition: box-shadow 0.12s, opacity 0.15s;
+      transition: box-shadow 0.12s, opacity 0.15s, left 0.12s, width 0.12s;
     }
-    .block.dragging { opacity: 0.85; z-index: 20; box-shadow: 0 8px 22px rgba(0,0,0,0.3); cursor: grabbing; }
+    .block.dragging { opacity: 0.9; z-index: 20; box-shadow: 0 8px 22px rgba(0,0,0,0.3); cursor: grabbing; }
     .block.past { filter: saturate(0.55) brightness(0.92); opacity: 0.78; }
     .block.selected { outline: 2.5px solid #fff; box-shadow: 0 0 0 4px #7c3aed; z-index: 15; }
     .block-title { font-weight: 700; line-height: 1.15; word-break: break-word; font-size: 11px; }
     .day-mode .block-title { font-size: 13px; }
-    .block-meta { font-size: 9.5px; opacity: 0.9; margin-top: 1px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .block-meta { font-size: 9.5px; opacity: 0.92; margin-top: 1px; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
+    .day-mode .block-meta { font-size: 11px; }
     .block-badge {
       background: rgba(0,0,0,0.28); border-radius: 4px; padding: 0 4px; font-size: 9px; font-weight: 700;
     }
@@ -638,7 +639,9 @@
 (() => {
   const STORAGE_KEY = 'tb_calendar_v1';
   const ZOOM_LEVELS = [38, 52, 68, 88];
+  const STANDARD_CAT = { id: 'c_general', name: 'Allgemeines', color: '#64748b' };
   const DEFAULT_CATS = [
+    STANDARD_CAT,
     { id: 'c_work', name: 'Arbeit', color: '#2563eb' },
     { id: 'c_focus', name: 'Fokus', color: '#7c3aed' },
     { id: 'c_priv', name: 'Privat', color: '#10b981' },
@@ -651,12 +654,19 @@
   let anchorDate = new Date();
   let editingId = null;
   let selectedCatId = state.categories[0].id;
-  let lastUsedCatId = localStorage.getItem('tb_last_cat_v1') || state.categories[0].id;
+  let lastUsedCatId = localStorage.getItem('tb_last_cat_v1') || STANDARD_CAT.id;
   let selectedUntilDate = '';
   let placementMode = null;
   let multiMode = false;
   let multiSelectedIds = [];
   let pendingSeriesAction = null;
+
+  function ensureStandardCategory(cats) {
+    const list = Array.isArray(cats) && cats.length ? [...cats] : [...DEFAULT_CATS];
+    const hasGeneral = list.some(c => c.id === STANDARD_CAT.id || c.name.toLowerCase() === 'allgemeines');
+    if (!hasGeneral) list.unshift({ ...STANDARD_CAT });
+    return list;
+  }
 
   function loadState() {
     try {
@@ -665,7 +675,7 @@
         const parsed = JSON.parse(raw);
         return {
           blocks: Array.isArray(parsed.blocks) ? parsed.blocks : [],
-          categories: Array.isArray(parsed.categories) && parsed.categories.length ? parsed.categories : [...DEFAULT_CATS],
+          categories: ensureStandardCategory(parsed.categories),
           settings: Object.assign({ theme: 'auto', zoomIdx: 1, fullDay: false }, parsed.settings || {})
         };
       }
@@ -769,6 +779,81 @@
     return { start: s, end: s + dur, adjusted, dur };
   }
 
+  // Berechnet Spaltenaufteilung für überlappende Blöcke:
+  // Älterer (zuvor liegender) Block -> links (col 0), darübergeschobener Block -> rechts (col 1+)
+  function computeOverlapLayout(blocks) {
+    const layout = new Map();
+    if (!blocks.length) return layout;
+
+    const indexed = blocks.map((b, idx) => ({
+      id: b.id,
+      start: b.start,
+      end: b.end,
+      order: typeof b.touchedAt === 'number' ? b.touchedAt : idx
+    }));
+
+    const overlaps = (a, b) => a.start < b.end && b.start < a.end;
+    const visited = new Set();
+
+    for (let i = 0; i < indexed.length; i++) {
+      if (visited.has(indexed[i].id)) continue;
+      // Zusammenhängende Überlappungsgruppe finden
+      const cluster = [];
+      const queue = [indexed[i]];
+      visited.add(indexed[i].id);
+      while (queue.length) {
+        const cur = queue.shift();
+        cluster.push(cur);
+        for (const other of indexed) {
+          if (!visited.has(other.id) && overlaps(cur, other)) {
+            visited.add(other.id);
+            queue.push(other);
+          }
+        }
+      }
+
+      // Nach Reihenfolge sortieren: zuvorliegender Block zuerst (links), darübergeschobener danach (rechts)
+      cluster.sort((a, b) => a.order - b.order);
+
+      const cols = [];
+      cluster.forEach(item => {
+        let placedCol = -1;
+        for (let c = 0; c < cols.length; c++) {
+          if (!cols[c].some(existing => overlaps(existing, item))) {
+            placedCol = c;
+            break;
+          }
+        }
+        if (placedCol === -1) {
+          placedCol = cols.length;
+          cols.push([]);
+        }
+        cols[placedCol].push(item);
+        item.col = placedCol;
+      });
+
+      const totalCols = cols.length;
+      cluster.forEach(item => {
+        layout.set(item.id, { col: item.col, totalCols });
+      });
+    }
+    return layout;
+  }
+
+  function applyLayoutToColumn(colEl, layout) {
+    colEl.querySelectorAll('.block').forEach(blockEl => {
+      const info = layout.get(blockEl.dataset.id);
+      if (!info || info.totalCols <= 1) {
+        blockEl.style.left = '2px';
+        blockEl.style.width = 'calc(100% - 4px)';
+      } else {
+        const pct = 100 / info.totalCols;
+        blockEl.style.left = `calc(${info.col * pct}% + 2px)`;
+        blockEl.style.width = `calc(${pct}% - 4px)`;
+      }
+    });
+  }
+
   function render() {
     document.documentElement.style.setProperty('--hour-h', ZOOM_LEVELS[state.settings.zoomIdx] + 'px');
     document.getElementById('hoursToggleBtn').textContent = state.settings.fullDay ? '00–24' : '06–23';
@@ -792,7 +877,7 @@
     } else if (view === 'week') {
       const s = startOfWeek(anchorDate);
       const e = addDays(s, 6);
-      el.textContent = `${s.getDate()}.${s.getMonth()+1}. – ${e.getDate()}.${e.getMonth()+1}.${e.getFullYear()}`;
+      el.textContent = `${s.getDate()}.${s.getMonth()+1}.–${e.getDate()}.${e.getMonth()+1}.${String(e.getFullYear()).slice(-2)}`;
     } else {
       const dows = ['So','Mo','Di','Mi','Do','Fr','Sa'];
       el.textContent = `${dows[anchorDate.getDay()]}, ${anchorDate.getDate()}. ${months[anchorDate.getMonth()]}`;
@@ -1006,8 +1091,10 @@
       }
 
       const dayBlocks = state.blocks.filter(b => b.date === ds && !b.unbestimmt);
-      dayBlocks.forEach(b => {
-        if (b.end <= hStart * 60 || b.start >= hEnd * 60) return;
+      const visibleBlocks = dayBlocks.filter(b => !(b.end <= hStart * 60 || b.start >= hEnd * 60));
+      const layout = computeOverlapLayout(visibleBlocks);
+
+      visibleBlocks.forEach(b => {
         const topPx = ((Math.max(b.start, hStart * 60) - hStart * 60) / 60) * hourH;
         const heightPx = Math.max(20, ((Math.min(b.end, hEnd * 60) - Math.max(b.start, hStart * 60)) / 60) * hourH - 2);
         const isPast = ds < todayStr || (ds === todayStr && b.end <= nowMin);
@@ -1019,15 +1106,14 @@
         el.style.background = getCat(b.categoryId).color;
         el.dataset.id = b.id;
 
-        const metaParts = [];
-        if (numDays === 1 || heightPx >= 36) metaParts.push(`${minToTime(b.start)}–${minToTime(b.end)}`);
+        const metaParts = [`<span class="block-time">${minToTime(b.start)}–${minToTime(b.end)}</span>`];
         if (b.rescheduledFrom) metaParts.push(`<span class="block-badge">➔ Verschoben</span>`);
         if (b.seriesId) metaParts.push(`↻`);
 
         el.innerHTML = `
           <div class="resize-handle top"></div>
           <div class="block-title">${escapeHtml(b.title)}</div>
-          ${metaParts.length ? `<div class="block-meta">${metaParts.join(' ')}</div>` : ''}
+          <div class="block-meta">${metaParts.join(' ')}</div>
           ${b.location ? `<div class="block-meta"><button class="block-pin" title="In Karten öffnen">📍 ${numDays===1?escapeHtml(b.location):'Karte'}</button></div>` : ''}
           ${b.status === 'done' ? '<div class="status-overlay done">✓</div>' : ''}
           ${b.status === 'skip' ? '<div class="status-overlay skip">✕</div>' : ''}
@@ -1045,10 +1131,11 @@
           };
         }
 
-        setupBlockInteractions(el, b, col, hourH, hStart, hEnd);
+        setupBlockInteractions(el, b, col, visibleBlocks, hourH, hStart, hEnd, numDays === 1);
         col.appendChild(el);
       });
 
+      applyLayoutToColumn(col, layout);
       inner.appendChild(col);
     });
 
@@ -1057,17 +1144,41 @@
     container.innerHTML = '';
     container.appendChild(wrap);
 
-    if (!renderGrid._scrolled) {
+    // Scroll-Position beim Neuzeichnen stabil halten (kein Instascroll/Zurückspringen)
+    const prevScrollTop = renderGrid._lastScrollTop;
+    scroll.addEventListener('scroll', () => {
+      renderGrid._lastScrollTop = scroll.scrollTop;
+    }, { passive: true });
+
+    if (prevScrollTop !== undefined) {
+      scroll.scrollTop = prevScrollTop;
+    } else if (!renderGrid._scrolled) {
       renderGrid._scrolled = true;
       const targetMin = Math.max(hStart * 60, nowMin - 120);
       scroll.scrollTop = ((targetMin - hStart * 60) / 60) * hourH;
+      renderGrid._lastScrollTop = scroll.scrollTop;
     }
   }
 
-  function setupBlockInteractions(el, block, col, hourH, hStart, hEnd) {
+  function setupBlockInteractions(el, block, col, visibleDayBlocks, hourH, hStart, hEnd, isDayView) {
     let mode = null;
     let startY = 0, startX = 0, moved = false;
     let origStart = block.start, origEnd = block.end;
+    let scrollEl = null;
+
+    const updateLiveDisplay = (curS, curE) => {
+      const timeEl = el.querySelector('.block-time');
+      if (timeEl) timeEl.textContent = `${minToTime(curS)}–${minToTime(curE)}`;
+
+      if (isDayView) {
+        const previewBlocks = visibleDayBlocks.map(b =>
+          b.id === block.id
+            ? { ...b, start: curS, end: curE, touchedAt: Number.MAX_SAFE_INTEGER }
+            : b
+        );
+        applyLayoutToColumn(col, computeOverlapLayout(previewBlocks));
+      }
+    };
 
     el.addEventListener('pointerdown', e => {
       if (e.target.closest('.block-pin')) return;
@@ -1077,6 +1188,12 @@
 
       startY = e.clientY; startX = e.clientX; moved = false;
       origStart = block.start; origEnd = block.end;
+      delete el.dataset.dragStart;
+      delete el.dataset.dragEnd;
+
+      scrollEl = col.closest('.grid-scroll');
+      if (scrollEl) scrollEl.style.overflowY = 'hidden';
+
       el.setPointerCapture(e.pointerId);
     });
 
@@ -1094,6 +1211,7 @@
         const newS = Math.max(hStart * 60, Math.min(hEnd * 60 - dur, origStart + stepMin));
         el.style.top = ((newS - hStart * 60) / 60 * hourH) + 'px';
         el.dataset.dragStart = newS;
+        updateLiveDisplay(newS, newS + dur);
 
         const unbEl = document.elementFromPoint(e.clientX, e.clientY)?.closest('.unbestimmt-col');
         document.querySelectorAll('.unbestimmt-col.drop-hover').forEach(x => x.classList.remove('drop-hover'));
@@ -1102,16 +1220,19 @@
         const newE = Math.max(origStart + 30, Math.min(hEnd * 60, origEnd + stepMin));
         el.style.height = Math.max(20, ((newE - origStart) / 60 * hourH) - 2) + 'px';
         el.dataset.dragEnd = newE;
+        updateLiveDisplay(origStart, newE);
       } else if (mode === 'resize-top') {
         const newS = Math.min(origEnd - 30, Math.max(hStart * 60, origStart + stepMin));
         el.style.top = ((newS - hStart * 60) / 60 * hourH) + 'px';
         el.style.height = Math.max(20, ((origEnd - newS) / 60 * hourH) - 2) + 'px';
         el.dataset.dragStart = newS;
+        updateLiveDisplay(newS, origEnd);
       }
     });
 
     const finish = e => {
       if (!mode) return;
+      if (scrollEl) scrollEl.style.overflowY = 'auto';
       el.classList.remove('dragging');
       document.querySelectorAll('.unbestimmt-col.drop-hover').forEach(x => x.classList.remove('drop-hover'));
 
@@ -1137,20 +1258,33 @@
           const targetDate = dayCol ? dayCol.dataset.date : block.date;
           const newStart = el.dataset.dragStart !== undefined ? Number(el.dataset.dragStart) : origStart;
           const dur = origEnd - origStart;
-          const fitted = fitIntoSlot(targetDate, newStart, dur, [block.id]);
-          block.date = targetDate;
-          block.start = fitted.start;
-          block.end = fitted.end;
-          saveState(); render();
-          if (fitted.adjusted) showToast(`Zeit der Aufgabe automatisch auf ${fitted.dur/60} Std. angepasst`);
+
+          if (isDayView) {
+            // In der Tagesansicht überlappendes Verschieben erlauben (zuvorliegender Block links, dieser rechts)
+            block.date = targetDate;
+            block.start = newStart;
+            block.end = newStart + dur;
+            block.touchedAt = Date.now();
+            saveState(); render();
+          } else {
+            const fitted = fitIntoSlot(targetDate, newStart, dur, [block.id]);
+            block.date = targetDate;
+            block.start = fitted.start;
+            block.end = fitted.end;
+            block.touchedAt = Date.now();
+            saveState(); render();
+            if (fitted.adjusted) showToast(`Zeit der Aufgabe automatisch auf ${fitted.dur/60} Std. angepasst`);
+          }
         }
       } else if (mode === 'resize-bottom') {
         const newE = el.dataset.dragEnd !== undefined ? Number(el.dataset.dragEnd) : origEnd;
         block.end = newE;
+        block.touchedAt = Date.now();
         saveState(); render();
       } else if (mode === 'resize-top') {
         const newS = el.dataset.dragStart !== undefined ? Number(el.dataset.dragStart) : origStart;
         block.start = newS;
+        block.touchedAt = Date.now();
         saveState(); render();
       }
       mode = null;
@@ -1198,19 +1332,30 @@
       const dayCol = target?.closest('.day-col');
       const unbCol = target?.closest('.unbestimmt-col');
       if (dayCol) {
-        const { start: hStart } = getHourRange();
+        const { start: hStart, end: hEnd } = getHourRange();
         const hourH = ZOOM_LEVELS[state.settings.zoomIdx];
         const rect = dayCol.getBoundingClientRect();
         const y = e.clientY - rect.top;
         const rawMin = hStart * 60 + Math.floor((y / hourH) * 2) * 30;
         const dur = (block.end && block.start && block.end > block.start) ? (block.end - block.start) : 60;
-        const fitted = fitIntoSlot(dayCol.dataset.date, rawMin, dur, [block.id]);
-        block.date = dayCol.dataset.date;
-        block.unbestimmt = false;
-        block.start = fitted.start;
-        block.end = fitted.end;
-        saveState(); render();
-        if (fitted.adjusted) showToast(`Zeit automatisch auf ${fitted.dur/60} Std. angepasst`);
+        if (view === 'day') {
+          const s = Math.max(hStart * 60, Math.min(hEnd * 60 - dur, rawMin));
+          block.date = dayCol.dataset.date;
+          block.unbestimmt = false;
+          block.start = s;
+          block.end = s + dur;
+          block.touchedAt = Date.now();
+          saveState(); render();
+        } else {
+          const fitted = fitIntoSlot(dayCol.dataset.date, rawMin, dur, [block.id]);
+          block.date = dayCol.dataset.date;
+          block.unbestimmt = false;
+          block.start = fitted.start;
+          block.end = fitted.end;
+          block.touchedAt = Date.now();
+          saveState(); render();
+          if (fitted.adjusted) showToast(`Zeit automatisch auf ${fitted.dur/60} Std. angepasst`);
+        }
       } else if (unbCol && unbCol.dataset.date !== block.date) {
         block.date = unbCol.dataset.date;
         saveState(); render();
@@ -1270,7 +1415,8 @@
           end: newEnd,
           status: null,
           rescheduledFrom: orig.date,
-          seriesId: null
+          seriesId: null,
+          touchedAt: Date.now()
         });
       } else if (type === 'cut') {
         const liveOrig = state.blocks.find(b => b.id === orig.id);
@@ -1280,6 +1426,7 @@
           liveOrig.start = newStart;
           liveOrig.end = newEnd;
           liveOrig.seriesId = null;
+          liveOrig.touchedAt = Date.now();
         }
       } else if (type === 'copy') {
         state.blocks.push({
@@ -1290,7 +1437,8 @@
           start: newStart,
           end: newEnd,
           status: null,
-          seriesId: null
+          seriesId: null,
+          touchedAt: Date.now()
         });
       }
     });
@@ -1327,7 +1475,8 @@
         renderCategoryPills();
       };
 
-      if (state.categories.length > 1) {
+      const isStandard = c.id === STANDARD_CAT.id || c.name.toLowerCase() === 'allgemeines';
+      if (!isStandard && state.categories.length > 1) {
         const del = document.createElement('span');
         del.textContent = ' ✕';
         del.style.opacity = '0.7';
@@ -1336,7 +1485,8 @@
           e.stopPropagation();
           if (!confirm(`Kategorie „${c.name}“ wirklich löschen?`)) return;
           state.categories = state.categories.filter(x => x.id !== c.id);
-          const fallbackId = state.categories[0].id;
+          const fallbackCat = state.categories.find(x => x.id === STANDARD_CAT.id) || state.categories[0];
+          const fallbackId = fallbackCat.id;
           state.blocks.forEach(b => { if (b.categoryId === c.id) b.categoryId = fallbackId; });
           if (selectedCatId === c.id) selectedCatId = fallbackId;
           if (lastUsedCatId === c.id) {
@@ -1445,12 +1595,14 @@
       const b = state.blocks.find(x => x.id === editingId);
       if (!b) return;
       const applyChanges = target => {
+        const timeChanged = target.start !== start || target.end !== end || target.date !== date;
         target.title = title;
         target.categoryId = selectedCatId;
         target.unbestimmt = unbestimmt;
         target.start = start;
         target.end = end;
         target.location = location;
+        if (timeChanged) target.touchedAt = Date.now();
       };
       if (b.seriesId) {
         pendingSeriesAction = {
@@ -1484,15 +1636,16 @@
           dates.push(ds);
         }
       }
+      const nowTs = Date.now();
       dates.forEach(ds => {
         let s = start, e = end;
-        if (!unbestimmt) {
+        if (!unbestimmt && view !== 'day') {
           const fitted = fitIntoSlot(ds, start, end - start);
           s = fitted.start; e = fitted.end;
         }
         state.blocks.push({
           id: uid(), title, date: ds, unbestimmt, start: s, end: e,
-          categoryId: selectedCatId, location, status: null, seriesId
+          categoryId: selectedCatId, location, status: null, seriesId, touchedAt: nowTs
         });
       });
     }
@@ -1586,7 +1739,7 @@
       if (!data || !Array.isArray(data.blocks)) throw new Error('Ungültiges Format');
       if (mode === 'replace') {
         state.blocks = data.blocks;
-        if (Array.isArray(data.categories) && data.categories.length) state.categories = data.categories;
+        if (Array.isArray(data.categories) && data.categories.length) state.categories = ensureStandardCategory(data.categories);
         if (data.settings) state.settings = Object.assign(state.settings, data.settings);
       } else {
         const existingIds = new Set(state.blocks.map(b => b.id));
@@ -1594,6 +1747,7 @@
         if (Array.isArray(data.categories)) {
           const catIds = new Set(state.categories.map(c => c.id));
           data.categories.forEach(c => { if (!catIds.has(c.id)) state.categories.push(c); });
+          state.categories = ensureStandardCategory(state.categories);
         }
       }
       saveState();
@@ -1752,7 +1906,8 @@
     const items = parseCsvText(document.getElementById('csvInput').value);
     if (!items.length) { showToast('Keine gültigen Zeilen gefunden'); return; }
     const palette = ['#2563eb','#10b981','#f59e0b','#ef4444','#8b5cf6','#ec4899','#14b8a6'];
-    items.forEach(i => {
+    const nowTs = Date.now();
+    items.forEach((i, idx) => {
       let cat = state.categories[0];
       if (i.catName) {
         cat = state.categories.find(c => c.name.toLowerCase() === i.catName.toLowerCase());
@@ -1763,7 +1918,8 @@
       }
       state.blocks.push({
         id: uid(), title: i.title, date: i.date, unbestimmt: i.unbestimmt,
-        start: i.start, end: i.end, categoryId: cat.id, location: i.location, status: null, seriesId: null
+        start: i.start, end: i.end, categoryId: cat.id, location: i.location, status: null, seriesId: null,
+        touchedAt: nowTs + idx
       });
     });
     saveState(); closeModal('importModal'); render();
