@@ -651,6 +651,7 @@
   let anchorDate = new Date();
   let editingId = null;
   let selectedCatId = state.categories[0].id;
+  let lastUsedCatId = localStorage.getItem('tb_last_cat_v1') || state.categories[0].id;
   let selectedUntilDate = '';
   let placementMode = null;
   let multiMode = false;
@@ -1319,7 +1320,37 @@
       btn.type = 'button';
       btn.className = `cat-pill ${c.id === selectedCatId ? 'selected' : ''}`;
       btn.innerHTML = `<span class="cat-dot" style="background:${c.color}"></span>${escapeHtml(c.name)}`;
-      btn.onclick = () => { selectedCatId = c.id; renderCategoryPills(); };
+      btn.onclick = () => {
+        selectedCatId = c.id;
+        lastUsedCatId = c.id;
+        localStorage.setItem('tb_last_cat_v1', c.id);
+        renderCategoryPills();
+      };
+
+      if (state.categories.length > 1) {
+        const del = document.createElement('span');
+        del.textContent = ' ✕';
+        del.style.opacity = '0.7';
+        del.style.marginLeft = '2px';
+        del.onclick = e => {
+          e.stopPropagation();
+          if (!confirm(`Kategorie „${c.name}“ wirklich löschen?`)) return;
+          state.categories = state.categories.filter(x => x.id !== c.id);
+          const fallbackId = state.categories[0].id;
+          state.blocks.forEach(b => { if (b.categoryId === c.id) b.categoryId = fallbackId; });
+          if (selectedCatId === c.id) selectedCatId = fallbackId;
+          if (lastUsedCatId === c.id) {
+            lastUsedCatId = fallbackId;
+            localStorage.setItem('tb_last_cat_v1', fallbackId);
+          }
+          saveState();
+          renderCategoryPills();
+          render();
+          showToast('Kategorie gelöscht');
+        };
+        btn.appendChild(del);
+      }
+
       wrap.appendChild(btn);
     });
   }
@@ -1362,7 +1393,7 @@
     document.getElementById('fFreq').value = 'none';
     document.getElementById('fRepeatEndType').value = 'indefinite';
     selectedUntilDate = '';
-    selectedCatId = state.categories[0].id;
+    selectedCatId = state.categories.some(c => c.id === lastUsedCatId) ? lastUsedCatId : state.categories[0].id;
     renderCategoryPills();
 
     ['secLocation', 'secNewCat', 'secRepeat', 'repeatDatesWrap', 'editOnlyWrap', 'deleteBlockBtn']
@@ -1638,6 +1669,8 @@
     const cat = { id: 'c_' + Date.now().toString(36), name, color };
     state.categories.push(cat);
     selectedCatId = cat.id;
+    lastUsedCatId = cat.id;
+    localStorage.setItem('tb_last_cat_v1', cat.id);
     document.getElementById('fNewCatName').value = '';
     document.getElementById('secNewCat').style.display = 'none';
     saveState(); renderCategoryPills();
