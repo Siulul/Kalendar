@@ -1689,7 +1689,7 @@
     selectedCatId = b.categoryId || state.categories[0].id;
     renderCategoryPills();
 
-    document.getElementById('chipRepeat').style.display = 'none';
+    document.getElementById('chipRepeat').style.display = b.seriesId ? 'none' : '';
     resetRepeatControls(b.date);
 
     document.getElementById('secLocation').style.display = b.location ? 'block' : 'none';
@@ -1750,9 +1750,54 @@
         openModal('seriesModal');
         return;
       }
+
+      const freq = repeatEnabled ? document.getElementById('fFreq').value : 'none';
+      const endType = document.getElementById('fRepeatEndType').value;
+      const untilDate = document.getElementById('fRepeatUntil').value;
+
+      if (freq !== 'none' && endType === 'until') {
+        if (!untilDate) {
+          showToast('Bitte ein Enddatum für die Wiederholung wählen');
+          return;
+        }
+        if (untilDate < date) {
+          showToast('Das Enddatum darf nicht vor dem Startdatum liegen');
+          return;
+        }
+      }
+
       pushHistory();
       b.date = date;
       applyChanges(b);
+
+      if (freq !== 'none') {
+        const dates = generateRepeatDates(date, freq, endType, untilDate);
+        const seriesId = 's_' + Date.now().toString(36) + '_' + Math.random().toString(36).slice(2, 5);
+        b.seriesId = seriesId;
+
+        const nowTs = Date.now();
+        dates.slice(1).forEach((ds, idx) => {
+          state.blocks.push({
+            id: uid(),
+            title,
+            date: ds,
+            unbestimmt,
+            start,
+            end,
+            categoryId: selectedCatId,
+            location,
+            seriesId,
+            touchedAt: nowTs + idx + 1
+          });
+        });
+
+        saveState();
+        closeModal('blockModal');
+        render();
+        showToast(`Serie mit ${dates.length} Termin${dates.length === 1 ? '' : 'en'} erstellt`);
+        return;
+      }
+
       saveState();
       closeModal('blockModal');
       render();
